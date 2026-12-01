@@ -48,6 +48,10 @@ SNAPSHOT_JS = r"""((emailSel, pwSel) => {
     email: !!email,
     email_filled: !!(email && email.value),
     password: [...document.querySelectorAll(pwSel)].some(vis),
+    buttons: [...document.querySelectorAll(
+        'button, input[type=submit], input[type=button], [role=button]')]
+      .filter(vis).map((b) => (b.innerText || b.value || '').trim())
+      .filter(Boolean).slice(0, 25),
     frames: [...document.querySelectorAll('iframe')].filter(big)
       .map((f) => f.src || '').filter(Boolean).slice(0, 10),
   };
@@ -68,7 +72,9 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
     """What this sign-in page asks for, and why.
 
     One of: ("blocked"|"code"|"failed", signal), ("password", None),
-    ("email", None), ("signed_in", None), ("wait", None)."""
+    ("email", None), ("skip", button label), ("signed_in", None),
+    ("wait", None)."""
+    import re
     url = snap.get("url") or ""
     text = (snap.get("text") or "").lower()
 
@@ -89,6 +95,12 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
     hit = paper.code_needed.match(url, text)
     if hit:
         return "code", hit
+    # An optional extra after the password (e.g. "create a passkey"),
+    # still on the sign-in pages: decline it and carry on.
+    if paper.login_needed.match(url, text):
+        for label in snap.get("buttons") or []:
+            if re.search(paper.skip_buttons, label.strip().lower()):
+                return "skip", label
     if snap.get("ready") and not paper.login_needed.match(url, text):
         return "signed_in", None
     return "wait", None
@@ -105,7 +117,7 @@ def sign_in(tab, paper: Paper, email: str, password: str, *,
             tab.go(start_url)
         snap_js = SNAPSHOT_JS % (json.dumps(EMAIL_FIELD),
                                  json.dumps(PASSWORD_FIELD))
-        emails = passwords = 0
+        emails = passwords = skips = 0
         signed_in_seen = 0
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -138,7 +150,15 @@ def sign_in(tab, paper: Paper, email: str, password: str, *,
                 continue
             signed_in_seen = 0
 
-            if kind == "password":
+            if kind == "skip":
+                if skips >= 3:
+                    return SignInResult("failed", (
+                        f"{paper.short} kept offering \"{why}\" after "
+                        "sign-in."))
+                skips += 1
+                tab.click_button(paper.skip_buttons)
+                logger.info("sign-in: declined %r", why)
+            elif kind == "password":
                 if passwords >= 2:
                     return SignInResult("failed", (
                         f"{paper.short} kept asking for the password. Check "

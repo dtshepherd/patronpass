@@ -5,7 +5,8 @@ from this machine. The "library" is localhost and the "paper" is
 The paper wants a login before it shows the redeem button, in two steps
 like NYT and WSJ (email page, then password page), so these tests also
 cover signing in with the account's saved paper login. Like NYT, its
-email page carries a hidden password box for password managers.
+email page carries a hidden password box for password managers, and
+like WSJ it offers to create a passkey after the password ("Not now").
 Skipped when Chrome isn't installed."""
 import shutil
 import threading
@@ -44,6 +45,10 @@ PASSWORD = b"""<html><body><h1>Log in or create an account</h1>%s
 <form method=post action=/paper-login/password>
 <input name=password type=password><button type=submit>Log in</button>
 </form></body></html>"""
+PASSKEY = b"""<html><body><h1>Sign in faster on this device</h1>
+<form method=post action=/paper-login/passkey>
+<button type=button>Create Passkey</button>
+<button type=submit>Not now</button></form></body></html>"""
 CODE = b"""<html><body><h1>Check your inbox</h1>
 <p>Enter the code we sent to your email.</p>
 <input name=code type=text></body></html>"""
@@ -103,6 +108,9 @@ def _server(paper_wants_code=False):
                         PASSWORD % b"<p>Incorrect password.</p>")
                 if paper_wants_code:
                     return self._send(CODE)
+                # Like WSJ: offers a passkey before letting you in.
+                return self._send(PASSKEY)
+            if self.path == "/paper-login/passkey":
                 return self._send(b"", 302, self._paper("/"),
                                   cookie="paper=yes; Path=/")
             self._send(b"not found", 404)

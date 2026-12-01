@@ -57,6 +57,10 @@ LOGIN_FAILED = Signals(texts=(
     "invalid username or password", "couldn't find an account",
     "no account found",
 ))
+# Buttons that decline an optional extra offered after the password
+# (WSJ: "Create Passkey / Not now"). Anchored, like the ones below.
+SKIP_BUTTONS = (r"^(not now|skip|skip for now|maybe later|remind me later"
+                r"|no,? thanks|later)$")
 # Buttons that move a sign-in forward. Anchored, so "Continue with
 # Google" and the like never match.
 SIGN_IN_BUTTONS = (r"^(continue|continue with email|next|log ?in|sign ?in"
@@ -83,6 +87,7 @@ class Paper:
     blocked: Signals = BLOCKED
     login_failed: Signals = LOGIN_FAILED
     sign_in_buttons: str = SIGN_IN_BUTTONS
+    skip_buttons: str = SKIP_BUTTONS
 
 
 PAPERS: dict[str, Paper] = {p.id: p for p in (

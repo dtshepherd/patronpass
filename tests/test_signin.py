@@ -52,3 +52,16 @@ def test_signed_in_only_once_off_the_login_page():
     login = _snap("https://myaccount.nytimes.com/auth/login", "")
     assert classify(NYT, login)[0] == "wait"
 
+
+
+def test_passkey_offer_after_password_is_declined():
+    url = "https://sso.accounts.dowjones.com/login-page?client=x"
+    text = "Sign in faster on this device. Create Passkey Not now"
+    snap = _snap(url, text, buttons=["Create Passkey", "Not now"])
+    assert classify(WSJ, snap) == ("skip", "Not now")
+
+
+def test_not_now_off_the_sign_in_pages_is_ignored():
+    snap = _snap("https://www.wsj.com/", "Cookies? Not now",
+                 buttons=["Not now"])
+    assert classify(WSJ, snap)[0] == "signed_in"
