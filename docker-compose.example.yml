@@ -6,7 +6,7 @@
 services:
   patronpass:
     # Pin a version; see https://github.com/joyjit/patronpass/releases
-    image: ghcr.io/joyjit/patronpass:2.0.0
+    image: ghcr.io/joyjit/patronpass:2.0.1
     container_name: patronpass
     restart: unless-stopped
     ports:

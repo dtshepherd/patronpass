@@ -84,7 +84,7 @@ it on your home network, or put it behind a reverse proxy that asks for
 a login (below).
 
 Images are published at `ghcr.io/joyjit/patronpass` (x86-64):
-`:2.0.0` for a release (recommended), `:latest` for the newest release,
+`:2.0.1` for a release (recommended), `:latest` for the newest release,
 `:edge` for the newest change on `main`.
 
 ## First run
