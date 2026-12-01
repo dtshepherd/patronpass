@@ -11,7 +11,7 @@
             <p class="font-medium mb-1">{{ account.display_name }}</p>
             <ol class="list-decimal pl-4 space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Click <strong>Start session</strong>. A live Chrome appears.</li>
-                <li>Log in to {{ account.paper.short }} with your usual credentials.</li>
+                <li>Log in to {{ account.paper.short }} with your usual credentials. To paste, use the <strong>Type into the browser</strong> box below the window.</li>
                 <li>Land on your account home, then click <strong>Save &amp; close</strong>.</li>
             </ol>
             <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">A daily visit keeps the login fresh. If the paper ever logs you out, you'll get an alert; log in here again.</p>
@@ -31,6 +31,18 @@
 <div id="viewer" class="card overflow-hidden bg-black" style="height: 768px; display:none;">
     <iframe id="vnc-frame" style="width:100%; height:100%; border:0;" allow="clipboard-read; clipboard-write"></iframe>
 </div>
+
+<div id="typer" class="card p-4 mt-4" style="display:none;">
+    <label for="type-text" class="label">Type into the browser</label>
+    <div class="flex items-center gap-2">
+        <input id="type-text" type="password" class="input flex-1" autocomplete="off" placeholder="Paste or type an email, password or code here">
+        <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            <input id="type-show" type="checkbox" class="h-4 w-4 rounded"> Show
+        </label>
+        <button id="type-btn" class="btn btn-primary">Send</button>
+    </div>
+    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Pasting straight into the browser above doesn't work. First click the field in the browser above, then paste here and press Send (or Enter). It's typed into that field key by key.</p>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
@@ -46,6 +58,22 @@ const viewer = document.getElementById('viewer');
 const frame = document.getElementById('vnc-frame');
 
 function setStatus(msg) { statusText.textContent = msg; }
+
+const typer = document.getElementById('typer');
+const typeText = document.getElementById('type-text');
+function sendTyped() {
+    const send = frame.contentWindow && frame.contentWindow.typeText;
+    if (!send || !typeText.value) return;
+    send(typeText.value);
+    typeText.value = '';
+}
+document.getElementById('type-btn').addEventListener('click', sendTyped);
+typeText.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
+});
+document.getElementById('type-show').addEventListener('change', (e) => {
+    typeText.type = e.target.checked ? 'text' : 'password';
+});
 
 async function start() {
     startBtn.disabled = true;
@@ -67,6 +95,7 @@ async function start() {
       : `port=${data.ws_port}&path=`;
     frame.src = `/static/novnc/vnc_lite.html?host=${wsHost}&${where}&autoconnect=1&scale=true`;
     viewer.style.display = '';
+    typer.style.display = '';
     startBtn.style.display = 'none';
     finishBtn.style.display = '';
     cancelBtn.style.display = '';
