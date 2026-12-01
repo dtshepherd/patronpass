@@ -1,4 +1,4 @@
-"""Whole renewals in Camoufox against a made-up library and paper served
+"""Whole renewals in real Chrome against a made-up library and paper served
 from this machine. The "library" is localhost and the "paper" is
 127.0.0.1, so the page reader can tell them apart.
 
@@ -6,7 +6,8 @@ The paper wants a login before it shows the redeem button, in two steps
 like NYT and WSJ (email page, then password page), so these tests also
 cover signing in with the account's saved paper login. Like NYT, its
 email page carries a hidden password box for password managers.
-Skipped when the Camoufox browser isn't installed."""
+Skipped when Chrome isn't installed."""
+import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
@@ -17,16 +18,8 @@ from papers import Paper, Signals
 from renewer import State, renew
 
 
-def _camoufox_installed() -> bool:
-    try:
-        from camoufox.pkgman import launch_path
-        return bool(launch_path())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-pytestmark = pytest.mark.skipif(not _camoufox_installed(),
-                                reason="needs the Camoufox browser")
+CHROME = shutil.which("google-chrome") or shutil.which("chromium")
+pytestmark = pytest.mark.skipif(not CHROME, reason="needs Chrome")
 
 FAKE = Paper(
     id="fake", name="The Fake Times", short="FAKE",
@@ -121,8 +114,8 @@ def _server(paper_wants_code=False):
 
 @pytest.fixture
 def make_site(tmp_path, monkeypatch):
-    import browser
-    monkeypatch.setattr(browser, "PROFILES_DIR", str(tmp_path))
+    import capture_session
+    monkeypatch.setattr(capture_session, "PROFILES_DIR", str(tmp_path))
     monkeypatch.setenv("RENEW_HEADLESS", "1")
     servers = []
 

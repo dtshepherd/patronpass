@@ -1,10 +1,10 @@
-"""Browser-in-browser login sessions.
+"""Browser-in-browser capture sessions.
 
-Starts Xvfb + Camoufox + x11vnc + websockify so the person can log in to
-a newspaper inside an embedded noVNC viewer. Camoufox uses the account's
-saved profile and identity (browser.py), the same ones renewals use, so
-whatever the person does here (log in, type an emailed code, pass a bot
-check) carries over to renewals.
+Spins up Xvfb + Chrome + x11vnc + websockify so the user can log into a
+newspaper inside an embedded noVNC viewer. The Chrome user-data-dir is
+persistent per account, so the renewal flow can later launch headless with
+the same profile (cookies, localStorage, DataDome trust) that the user
+established interactively.
 
 Subprocess lifecycle is defended on three layers because any of them can
 fail silently:
@@ -17,25 +17,167 @@ fail silently:
 """
 
 import atexit
+import fcntl
 import logging
 import os
 import secrets
+import shutil
 import signal
 import subprocess
 import threading
 import time
 from typing import Optional
 
-from browser import (PROFILES_DIR, launch_options_for, lock_profile,
-                     unlock_profile)
+from paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
+
+PROFILES_DIR = os.path.join(DATA_DIR, 'profiles')
+os.makedirs(PROFILES_DIR, exist_ok=True)
 
 # Display range and matching VNC/WS port range. One concurrent session for now;
 # expanding to N requires walking the range and skipping busy ones.
 DISPLAY_NUM = 100
 VNC_PORT = 5900 + DISPLAY_NUM   # 6000
 WS_PORT = 6100                  # what the user's browser connects to
+
+
+def _find_chrome_binary() -> str:
+    override = os.environ.get('CHROME_BINARY')
+    if override and os.path.isfile(override):
+        return override
+    for path in ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+                 '/opt/google/chrome/google-chrome',
+                 '/usr/bin/chromium', '/usr/bin/chromium-browser']:
+        if os.path.isfile(path):
+            return path
+    found = shutil.which('chromium') or shutil.which('google-chrome') or shutil.which('chrome')
+    if found:
+        return found
+    raise FileNotFoundError("No Chrome/Chromium binary found")
+
+
+def profile_dir_for(account_id: int) -> str:
+    path = os.path.join(PROFILES_DIR, str(account_id))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def lock_profile(account_id: int, wait: float = 0):
+    """Take the account's profile lock, so a login, a renewal and a
+    keep-alive visit never use the same profile at once. Returns the
+    open lock file (pass it to unlock_profile). Raises BlockingIOError
+    if the profile is still busy after `wait` seconds."""
+    f = open(os.path.join(PROFILES_DIR, f"{account_id}.lock"), "w")
+    deadline = time.time() + wait
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except BlockingIOError:
+            if time.time() >= deadline:
+                f.close()
+                raise
+            time.sleep(1)
+
+
+def unlock_profile(f) -> None:
+    if f is None:
+        return
+    try:
+        fcntl.flock(f, fcntl.LOCK_UN)
+    finally:
+        f.close()
+
+
+def profile_exists(account_id: int) -> bool:
+    """Profile is "real" once Chrome has written its Default subdir."""
+    return os.path.isdir(os.path.join(profile_dir_for(account_id), 'Default'))
+
+
+def materialize_runtime_profile(account_id: int) -> str:
+    """Copy the golden profile to a fresh temp dir for one renewal run.
+
+    Reusing the golden --user-data-dir directly across runs leaks window-state,
+    Sessions/, and lock-file weirdness that intermittently lands Chrome in an
+    unrenderable viewport. Always launch from a copy; discard after.
+    Returns the temp path; caller is responsible for deleting it via
+    discard_runtime_profile().
+    """
+    import tempfile
+    src = profile_dir_for(account_id)
+    if not os.path.isdir(os.path.join(src, 'Default')):
+        return src  # nothing captured; let caller fall through
+    dst = tempfile.mkdtemp(prefix=f'newspaparr-runtime-{account_id}-', dir=PROFILES_DIR)
+
+    # Skip Chrome's runtime-only artifacts: Unix sockets (Singleton*), lock
+    # files, and crashed-session leftovers. Sockets in particular fail
+    # copytree with ENXIO since they aren't regular files.
+    skip_names = {
+        'SingletonSocket', 'SingletonLock', 'SingletonCookie',
+        'lockfile', 'parent.lock', 'Crashpad',
+        'Sessions', 'Last Session', 'Last Tabs',
+        'Current Session', 'Current Tabs',
+    }
+
+    def _ignore(_dir, names):
+        return [n for n in names if n in skip_names]
+
+    shutil.copytree(src, dst, dirs_exist_ok=True, ignore_dangling_symlinks=True,
+                    ignore=_ignore)
+    return dst
+
+
+def discard_runtime_profile(path: str) -> None:
+    """Remove a temp profile created by materialize_runtime_profile."""
+    if not path:
+        return
+    if not os.path.basename(path).startswith('newspaparr-runtime-'):
+        # Don't accidentally delete the golden profile if caller passed it
+        return
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def sanitize_profile_for_launch(account_id: int) -> None:
+    """Suppress Chrome's session-restore prompt before relaunching a profile.
+
+    Chrome stores 'exit_type' in Preferences and a Sessions/ directory with
+    last-session state. On relaunch with --user-data-dir, that triggers a
+    'restore tabs?' UI that occludes the page and breaks selenium's first
+    send_keys with 'element not interactable'. Force a clean state."""
+    import json
+    profile = profile_dir_for(account_id)
+    default = os.path.join(profile, 'Default')
+    if not os.path.isdir(default):
+        return
+
+    prefs_path = os.path.join(default, 'Preferences')
+    if os.path.isfile(prefs_path):
+        try:
+            with open(prefs_path, 'r') as f:
+                prefs = json.load(f)
+            prefs.setdefault('profile', {})
+            prefs['profile']['exit_type'] = 'Normal'
+            prefs['profile']['exited_cleanly'] = True
+            with open(prefs_path, 'w') as f:
+                json.dump(prefs, f)
+        except (json.JSONDecodeError, OSError):
+            # Worst case Chrome will rewrite this on next clean exit; not fatal
+            pass
+
+    # Drop saved tab/session state so Chrome doesn't try to restore them
+    for path in [os.path.join(default, 'Sessions'),
+                 os.path.join(default, 'Current Session'),
+                 os.path.join(default, 'Current Tabs'),
+                 os.path.join(default, 'Last Session'),
+                 os.path.join(default, 'Last Tabs')]:
+        try:
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            elif os.path.isfile(path):
+                os.remove(path)
+        except OSError:
+            pass
 
 
 class CaptureSession:
@@ -46,44 +188,14 @@ class CaptureSession:
         self.display = DISPLAY_NUM
         self.vnc_port = VNC_PORT
         self.ws_port = WS_PORT
+        self.profile_dir = profile_dir_for(account_id)
         self.xvfb: Optional[subprocess.Popen] = None
+        self.chrome: Optional[subprocess.Popen] = None
         self.vnc: Optional[subprocess.Popen] = None
         self.ws: Optional[subprocess.Popen] = None
-        self.browser_thread: Optional[threading.Thread] = None
-        self._stop_browser = threading.Event()
-        self._browser_ready = threading.Event()
-        self._browser_error: Optional[str] = None
         self.state = 'pending'
         self.created_at = time.time()
         self.lock = None
-
-    def _run_browser(self):
-        """Runs in its own thread: Playwright objects must stay in the
-        thread that made them. Holds the browser open until stop()."""
-        from playwright.sync_api import sync_playwright
-        try:
-            opts = launch_options_for(self.account_id, headless=False,
-                                      display=f':{self.display}')
-            with sync_playwright() as pw:
-                context = pw.firefox.launch_persistent_context(**opts)
-                try:
-                    page = (context.pages[0] if context.pages
-                            else context.new_page())
-                    try:
-                        page.goto(self.start_url, wait_until='commit',
-                                  timeout=60_000)
-                    except Exception as e:  # noqa: BLE001 — person can retry
-                        logger.info("capture: opening %s: %s",
-                                    self.start_url, e)
-                    self._browser_ready.set()
-                    self._stop_browser.wait()
-                finally:
-                    # Closing the context writes the profile to disk.
-                    context.close()
-        except Exception as e:  # noqa: BLE001
-            logger.exception("capture: browser failed")
-            self._browser_error = str(e)
-            self._browser_ready.set()
 
     def start(self):
         try:
@@ -91,27 +203,35 @@ class CaptureSession:
         except BlockingIOError:
             raise RuntimeError("A renewal is using this account's browser "
                                "right now. Try again in a minute.")
-        try:
-            self._start()
-        except Exception:
-            self.stop()
-            raise
+        env = os.environ.copy()
+        env['DISPLAY'] = f':{self.display}'
 
-    def _start(self):
         self.xvfb = subprocess.Popen(
             ['Xvfb', f':{self.display}', '-screen', '0', '1366x768x24', '-ac'],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.7)
 
-        self.browser_thread = threading.Thread(
-            target=self._run_browser, name=f'capture-{self.account_id}',
-            daemon=True)
-        self.browser_thread.start()
-        if not self._browser_ready.wait(timeout=60):
-            raise RuntimeError("The browser didn't start in time.")
-        if self._browser_error:
-            raise RuntimeError(f"The browser didn't start: "
-                               f"{self._browser_error}")
+        chrome_bin = _find_chrome_binary()
+        # Minimal flags: Chrome should look like a real user's Chrome to DataDome.
+        # Notably we do NOT force --user-agent (a Windows UA on Linux Chrome is a
+        # detectable consistency mismatch) and we do NOT pass
+        # --disable-blink-features=AutomationControlled (its presence is itself
+        # a bot signal; without selenium/chromedriver navigator.webdriver is
+        # already false). --no-sandbox is required when running as root.
+        chrome_args = [
+            chrome_bin,
+            f'--user-data-dir={self.profile_dir}',
+            '--disable-dev-shm-usage',
+            '--no-default-browser-check',
+            '--no-first-run',
+            self.start_url,
+        ]
+        if os.geteuid() == 0:
+            chrome_args.insert(2, '--no-sandbox')
+        self.chrome = subprocess.Popen(
+            chrome_args, env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(2)
 
         self.vnc = subprocess.Popen([
             'x11vnc', '-display', f':{self.display}',
@@ -136,10 +256,13 @@ class CaptureSession:
         self.state = 'active'
 
     def stop(self):
-        # Close the browser cleanly so the profile gets written to disk.
-        self._stop_browser.set()
-        if self.browser_thread and self.browser_thread.is_alive():
-            self.browser_thread.join(timeout=20)
+        # Close Chrome cleanly so the profile gets flushed to disk.
+        if self.chrome and self.chrome.poll() is None:
+            self.chrome.terminate()
+            try:
+                self.chrome.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.chrome.kill()
         for proc_name in ('ws', 'vnc'):
             proc = getattr(self, proc_name)
             if proc and proc.poll() is None:
@@ -163,7 +286,7 @@ class CaptureSession:
 
 
 def sweep_orphans() -> None:
-    """Kill leftover Xvfb/x11vnc/websockify/browsers from a prior worker
+    """Kill leftover Xvfb/x11vnc/websockify/chromium from a prior worker
     that died without stopping its sessions (e.g., gunicorn --reload, OOM,
     SIGKILL). Called at boot — never let a previous incarnation strand
     subprocesses on our managed display/ports."""
@@ -171,7 +294,8 @@ def sweep_orphans() -> None:
         f'Xvfb.*:{DISPLAY_NUM}',
         f'x11vnc.*:{DISPLAY_NUM}',
         f'websockify.*:{WS_PORT}',
-        f'camoufox.*{PROFILES_DIR}',
+        f'chromium.*--user-data-dir={PROFILES_DIR}',
+        f'chrome.*--user-data-dir={PROFILES_DIR}',
     ]
     killed_any = False
     for pat in patterns:

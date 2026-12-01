@@ -60,13 +60,13 @@ See the **Architecture (code map)** section of the README. The short version:
 
 - `app.py` is Flask routes only
 - `renewer.py` is the HTTP-only renewal flow (no browser at renewal time)
-- `capture_session.py` runs Xvfb + Camoufox + x11vnc + websockify for the in-dashboard login
-- `browser.py` runs Camoufox with an account's saved profile; `signin.py` signs in to a paper
+- `capture_session.py` runs Xvfb + Chrome + x11vnc + websockify for the in-dashboard login
+- `browser.py` runs real Chrome over DevTools with an account's saved profile; `signin.py` signs in to a paper
 - `secrets_at_rest.py` Fernet-encrypts library passwords with a `SECRET_KEY`-derived key
 - `scheduler.py` / `helpers.py` wrap APScheduler
 - `models.py` / `forms.py` / `extensions.py` are SQLAlchemy / WTForms
 
-newspaparr-ng drives Camoufox through Playwright for renewals and paper sign-ins. It does not solve CAPTCHAs: when a paper shows one, the person finishes in the in-dashboard browser.
+newspaparr-ng drives real Chrome over the DevTools protocol (no Selenium or Playwright) for renewals and paper sign-ins. It does not solve CAPTCHAs: when a paper shows one, the person finishes in the in-dashboard browser.
 
 ## Style
 

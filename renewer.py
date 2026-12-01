@@ -1,4 +1,4 @@
-"""Renew a redeem-code newspaper pass in Camoufox (see browser.py).
+"""Renew a redeem-code newspaper pass in real Chrome (see browser.py).
 
 One renewal, for any paper in papers.py:
   1. Open the library's link for the paper, using the account's saved

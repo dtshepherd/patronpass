@@ -5,10 +5,9 @@ A fork of [Pharaoh-Labs/newspaparr](https://github.com/Pharaoh-Labs/newspaparr)
 
 - **Any redeem-code paper**, not just NYT: papers are data in
   `papers.py` (NYT and WSJ so far). One account per person per paper.
-- **Renewals drive Camoufox** (a Firefox build that hides automation
-  from bot checks) with the person's saved profile and a fixed browser
-  identity per account. They sign in to the library, click the redeem
-  button and read the outcome. "Pass still active" is a normal result.
+- **Renewals drive real Google Chrome** with the person's saved
+  profile (in place, so refreshed logins are kept). They sign in to
+  the library, click the redeem button and read the outcome. "Pass still active" is a normal result.
 - **Signs in to the paper by itself** with the account's saved paper
   email and password (optional, encrypted), whenever the paper logs
   the person out. If the paper emails a code or shows a bot check, it
@@ -136,12 +135,12 @@ forms.py            WTForms classes
 extensions.py       SQLAlchemy + CSRF singletons (avoids circular imports)
 scheduler.py        APScheduler setup, manual triggers, reschedule logic
 helpers.py          Renewal helpers (run, schedule, log) shared by routes + scheduler
-renewer.py          One renewal in Camoufox: library sign-in, paper sign-in if needed, redeem
-browser.py          Camoufox with an account's saved profile + fixed identity; profile locks
+renewer.py          One renewal in Chrome: library sign-in, paper sign-in if needed, redeem
+browser.py          Real Chrome over DevTools with an account's saved profile; typing/clicking
 signin.py           Signs in to a paper with the saved email + password
 papers.py           Each paper as data (pages' wording, login page, buttons)
 libraries.py        Well-known libraries and their redeem links (Add Library presets)
-capture_session.py  Xvfb + Camoufox + x11vnc + websockify for the in-dashboard login
+capture_session.py  Xvfb + Chrome + x11vnc + websockify for the in-dashboard login; profile locks
 secrets_at_rest.py  Fernet encryption of library and paper passwords using a SECRET_KEY-derived key
 notify.py           Apprise wrapper — fires on failure, on recovery
 icons.py            Inline-SVG Heroicons helper (drops the Font Awesome CDN)
