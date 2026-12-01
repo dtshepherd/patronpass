@@ -52,8 +52,14 @@ PASSKEY = b"""<html><body><h1>Sign in faster on this device</h1>
 CODE = b"""<html><body><h1>Check your inbox</h1>
 <p>Enter the code we sent to your email.</p>
 <input name=code type=text></body></html>"""
+# Like NYT: the code box is filled by the page a moment after loading,
+# and pressing Redeem while it's empty fails.
 REDEEM = b"""<html><body><p>Enter your code</p>
-<button onclick="location.href='/done'">Redeem</button></body></html>"""
+<form onsubmit="event.preventDefault(); location.href =
+  this.code.value ? '/done' : '/missing'">
+<input name=code type=text><button type=submit>Redeem</button></form>
+<script>setTimeout(() => document.forms[0].code.value = 'abc123', 2500)
+</script></body></html>"""
 DONE = (b"<html><body><h1>Redemption successful!</h1>"
         b"<p>Your pass will expire on December 4, 2026.</p></body></html>")
 
@@ -87,6 +93,9 @@ def _server(paper_wants_code=False):
                 if not signed_in:
                     return self._send(b"", 302, self._paper("/paper-login"))
                 return self._send(REDEEM)
+            if self.path.startswith("/missing"):
+                return self._send(b"<html><body>Access code is missing."
+                                  b"</body></html>")
             if self.path.startswith("/done"):
                 return self._send(DONE)
             if self.path == "/":

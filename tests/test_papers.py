@@ -291,3 +291,14 @@ def test_new_account_renews_soon_and_edit_keeps_schedule(app_client,
     client.post(f"/accounts/{acct_id}/edit", data={**form, "name": "Soon2"})
     with app_mod.app.app_context():
         assert app_mod.Account.query.get(acct_id).next_renewal == pass_end
+
+
+def test_redeem_waits_for_the_page_to_fill_the_code():
+    """NYT puts the library's code into its box a moment after loading;
+    pressing REDEEM before that sends a blank code."""
+    url = "https://www.nytimes.com/subscription/redeem/all-access?gift_code=x"
+    p = page(url, "Redeem your code", ["REDEEM"])
+    assert classify(NYT, {**p, "unfilled": [True]}) == ("wait", None)
+    assert classify(NYT, {**p, "ready": False}) == ("wait", None)
+    assert classify(NYT, {**p, "unfilled": [False], "ready": True}) == \
+        ("button", "REDEEM")

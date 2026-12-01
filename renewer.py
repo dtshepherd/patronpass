@@ -75,16 +75,28 @@ class RenewalResult:
 SNAPSHOT_JS = r"""(() => {
   const vis = (e) => { const r = e.getBoundingClientRect();
     return r.width > 0 && r.height > 0; };
-  const buttons = [...document.querySelectorAll(
+  const shown = [...document.querySelectorAll(
       'button, input[type=submit], input[type=button], a[role=button]')]
-    .filter(vis).map((b) => (b.innerText || b.value || '').trim())
-    .filter(Boolean).slice(0, 25);
+    .filter(vis).filter((b) => (b.innerText || b.value || '').trim())
+    .slice(0, 25);
+  const buttons = shown.map((b) => (b.innerText || b.value || '').trim());
+  // Per button: does its form still have an empty text box? (e.g. NYT
+  // fills the library's code into its box a moment after loading.)
+  const textBox = (i) => vis(i) && !i.readOnly && !i.disabled &&
+    /^(text|search|tel|number|)$/.test(i.type);
+  const unfilled = shown.map((b) => {
+    const scope = b.form || b.closest('form') || b.parentElement;
+    return !!scope && [...scope.querySelectorAll('input')]
+      .some((i) => textBox(i) && !i.value.trim());
+  });
   return {
+    ready: document.readyState === 'complete',
     url: location.href,
     title: document.title,
     text: (document.body ? document.body.innerText : '')
       .replace(/\s+/g, ' ').slice(0, 20000),
     buttons,
+    unfilled,
     password: [...document.querySelectorAll('input[type=password]')]
       .some(vis),
     filled: !!window.__npp_filled,
@@ -162,8 +174,15 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
             return "library_login", host
         return "wait", None  # form sent; waiting for the next page
     if on_paper and not snap.get("clicked"):
-        for label in snap.get("buttons") or []:
+        unfilled = snap.get("unfilled") or []
+        for i, label in enumerate(snap.get("buttons") or []):
             if re.search(paper.redeem_buttons, label.strip().lower()):
+                # Never press it on a half-loaded page or with its box
+                # still empty: that submits a blank code ("Access code
+                # is missing"). The page fills the box itself; wait.
+                if not snap.get("ready", True) or \
+                        (i < len(unfilled) and unfilled[i]):
+                    return "wait", None
                 return "button", label
     return "wait", None
 
