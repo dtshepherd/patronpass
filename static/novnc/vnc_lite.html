@@ -167,16 +167,38 @@
         rfb.viewOnly = readQueryVariable('view_only', false);
         rfb.scaleViewport = readQueryVariable('scale', false);
 
-        // newspaparr-ng: the dashboard's "Type into the browser" box calls
-        // this, so text can get in without clipboard sharing. Each
-        // character goes to the remote screen as a key press.
+        // newspaparr-ng: pasting. The remote browser can't see this
+        // computer's clipboard, so pasted text is typed into it instead,
+        // key by key (each character goes over as a key press).
+        const XK_Control_L = 0xffe3, XK_Control_R = 0xffe4;
         window.typeText = (text) => {
+            // Ctrl may still be held from Ctrl+V; release it remotely so
+            // the characters don't arrive as Ctrl-shortcuts.
+            rfb.sendKey(XK_Control_L, 'ControlLeft', false);
+            rfb.sendKey(XK_Control_R, 'ControlRight', false);
             for (const ch of text) {
                 rfb.sendKey(ch === '\n' ? 0xff0d  // Return
                             : keysyms.lookup(ch.codePointAt(0)));
             }
             rfb.focus();
         };
+        // Ctrl+V (or Cmd+V, Shift+Insert) inside the viewer: let the
+        // browser do its own paste instead of sending the keys over...
+        const isPasteKey = (e) =>
+            ((e.ctrlKey || e.metaKey) && e.code === 'KeyV') ||
+            (e.shiftKey && e.code === 'Insert');
+        for (const type of ['keydown', 'keyup']) {
+            window.addEventListener(type, (e) => {
+                if (isPasteKey(e)) e.stopImmediatePropagation();
+            }, true);
+        }
+        // ...then type what was pasted.
+        window.addEventListener('paste', (e) => {
+            const text = e.clipboardData && e.clipboardData.getData('text/plain');
+            if (!text) return;
+            e.preventDefault();
+            window.typeText(text);
+        }, true);
     </script>
 </head>
 

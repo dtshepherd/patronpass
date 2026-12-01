@@ -11,7 +11,7 @@
             <p class="font-medium mb-1">{{ account.display_name }}</p>
             <ol class="list-decimal pl-4 space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Click <strong>Start session</strong>. A live Chrome appears.</li>
-                <li>Log in to {{ account.paper.short }} with your usual credentials. To paste, use the <strong>Type into the browser</strong> box below the window.</li>
+                <li>Log in to {{ account.paper.short }} with your usual credentials. Ctrl+V pastes into it.</li>
                 <li>Land on your account home, then click <strong>Save &amp; close</strong>.</li>
             </ol>
             <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">A daily visit keeps the login fresh. If the paper ever logs you out, you'll get an alert; log in here again.</p>
@@ -28,11 +28,7 @@
     </div>
 </div>
 
-<div id="viewer" class="card overflow-hidden bg-black" style="height: 768px; display:none;">
-    <iframe id="vnc-frame" style="width:100%; height:100%; border:0;" allow="clipboard-read; clipboard-write"></iframe>
-</div>
-
-<div id="typer" class="card p-4 mt-4" style="display:none;">
+<div id="typer" class="card p-4 mb-4" style="display:none;">
     <label for="type-text" class="label">Type into the browser</label>
     <div class="flex items-center gap-2">
         <input id="type-text" type="password" class="input flex-1" autocomplete="off" placeholder="Paste or type an email, password or code here">
@@ -41,8 +37,13 @@
         </label>
         <button id="type-btn" class="btn btn-primary">Send</button>
     </div>
-    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Pasting straight into the browser above doesn't work. First click the field in the browser above, then paste here and press Send (or Enter). It's typed into that field key by key.</p>
+    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Ctrl+V works inside the browser below. If it doesn't, click the field in the browser below, paste here and press Send (or Enter): it's typed into that field key by key.</p>
 </div>
+
+<div id="viewer" class="card overflow-hidden bg-black" style="height: 768px; display:none;">
+    <iframe id="vnc-frame" style="width:100%; height:100%; border:0;" allow="clipboard-read; clipboard-write"></iframe>
+</div>
+
 {% endblock %}
 
 {% block extra_scripts %}
