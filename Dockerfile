@@ -1,5 +1,11 @@
-# Python 3.13 slim — aligned with the venv dev runtime
+# PatronPass: keeps library newspaper passes active by themselves.
+# Python 3.13 slim; amd64 only (Google Chrome has no arm64 Linux build).
 FROM python:3.13-slim
+
+LABEL org.opencontainers.image.title="PatronPass" \
+      org.opencontainers.image.description="Keeps library newspaper passes (NYT, WSJ) active by themselves" \
+      org.opencontainers.image.source="https://github.com/joyjit/patronpass" \
+      org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -23,8 +29,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Exact versions (requirements.lock), so the same code always builds
+# the same image.
+COPY requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
 
 # Non-root user; UID adjusted at runtime by entrypoint
 RUN groupadd -g 1000 appuser && useradd -u 1000 -g appuser -m appuser
@@ -41,7 +49,7 @@ ENV CHROME_NO_SANDBOX=1
 
 # Ports
 #   1851 — web dashboard
-#   6100 — websockify (noVNC bridge for the in-dashboard capture flow)
+#   6100 — websockify (the in-dashboard login browser)
 EXPOSE 1851 6100
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

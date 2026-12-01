@@ -5,6 +5,32 @@ All notable changes to Newspaparr will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## PatronPass [2.0.0] - 2026-12-01
+
+First release as PatronPass (was a fork of newspaparr; entries below
+are newspaparr's).
+
+### Added
+- Any redeem-code paper as data (`papers.py`); NYT and WSJ built in.
+- Well-known library presets with their redeem links, and custom
+  libraries (`libraries.py`).
+- Saved newspaper logins (encrypted) and automatic sign-in, including
+  two-step pages and declining extras like passkeys.
+- Renewals in real Google Chrome with each account's saved profile,
+  using Chrome's own keyboard and mouse input.
+- Pass end detection (NYT account data; WSJ's last day), early start
+  and retries every few minutes near the end; a check before redeeming
+  skips the library while a pass still runs.
+- Ctrl+V and a typing box for the dashboard's browser.
+- Published Docker image (`ghcr.io/joyjit/patronpass`), pinned Python
+  dependencies, tests and image builds on GitHub Actions.
+
+### Fixed
+- Redeem pressed before the page filled in the library's code.
+- Chrome couldn't start in Docker as a normal user; stale profile
+  locks after a restart left the dashboard's browser black.
+- Add Account silently rejected a blank interval override.
+
 ## [1.1.0] - 2026-05-09
 
 ### Added

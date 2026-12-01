@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 if [[ ! -d .venv ]]; then
     echo "Creating .venv..."
-    python3 -m venv .venv
+    python3 -m venv --upgrade-deps .venv
     .venv/bin/pip install --upgrade pip setuptools wheel
     .venv/bin/pip install -r requirements-dev.txt
 fi

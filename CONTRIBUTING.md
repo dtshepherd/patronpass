@@ -52,17 +52,17 @@ pip install -r requirements-dev.txt
 pytest tests/ -v
 ```
 
-The full suite is intentionally small — smoke tests around the at-rest encryption, capture-session lifecycle, and a handful of route checks. Add tests when you fix a bug or add a non-trivial code path. End-to-end NYT renewal tests require a real library card and aren't part of CI.
+Tests cover page reading, sign-in, scheduling, encryption, routes, and whole renewals in real Chrome against a made-up library and paper (skipped without Chrome). Add tests when you fix a bug or add a non-trivial code path. Tests against the real NYT/WSJ need a library card and aren't part of CI.
 
 ## Architecture
 
-See the **Architecture (code map)** section of the README. The short version:
+See the code map in the README's **Development** section. The short version:
 
 - `app.py` is Flask routes only
-- `renewer.py` is the HTTP-only renewal flow (no browser at renewal time)
+- `renewer.py` runs one renewal in Chrome: library sign-in, paper sign-in if needed, redeem, check
 - `capture_session.py` runs Xvfb + Chrome + x11vnc + websockify for the in-dashboard login
 - `browser.py` runs real Chrome over DevTools with an account's saved profile; `signin.py` signs in to a paper
-- `secrets_at_rest.py` Fernet-encrypts library passwords with a `SECRET_KEY`-derived key
+- `secrets_at_rest.py` Fernet-encrypts library PINs and paper passwords with a `SECRET_KEY`-derived key
 - `scheduler.py` / `helpers.py` wrap APScheduler
 - `models.py` / `forms.py` / `extensions.py` are SQLAlchemy / WTForms
 

@@ -1,0 +1,23 @@
+# Only what the image needs. Never send local data (database, saved
+# browser logins, the encryption key) or dev files to the build.
+data/
+logs/
+.venv/
+venv/
+.git/
+.github/
+.pytest_cache/
+**/__pycache__/
+*.py[cod]
+tests/
+tools/
+.claude/
+.env
+.env.*
+*.db
+*.log
+MEMORY.md
+PLAN.md
+REQUIREMENTS.md
+CLAUDE.md
+AGENTS.md

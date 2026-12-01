@@ -1,27 +1,32 @@
+# PatronPass with Docker Compose. Copy to docker-compose.yml, edit the
+# environment, then: docker compose up -d
+#
+# PatronPass has no login of its own. Keep it on your home network, or
+# put it behind a reverse proxy that asks for one (see README).
 services:
   patronpass:
-    # Build it yourself: docker build -t patronpass .
-    image: patronpass:local
+    # Pin a version; see https://github.com/joyjit/patronpass/releases
+    image: ghcr.io/joyjit/patronpass:2.0.0
     container_name: patronpass
-    ports:
-      - "1851:1851"   # Web interface
-      - "6100:6100"   # noVNC bridge (used by the in-dashboard capture flow)
-    volumes:
-      - ./data:/app/data   # Persistent data + captured Chrome profiles
     restart: unless-stopped
+    ports:
+      - "1851:1851"   # dashboard
+      - "6100:6100"   # in-dashboard login browser
+    volumes:
+      # Database, saved browser logins and the encryption key. Treat it
+      # like a password file, and back it up.
+      - ./data:/app/data
+    # Chrome needs more shared memory than Docker's 64 MB default.
+    shm_size: 1gb
     environment:
-      - TZ=America/New_York
+      - TZ=America/Los_Angeles
+      # Owner of ./data on the host (id -u / id -g).
       - PUID=1000
       - PGID=1000
-
-      # Optional: notifications via Apprise. Comma-separated URLs.
-      # See https://github.com/caronc/apprise for the URL formats supported by
-      # ~80 services (Discord, ntfy, Telegram, Slack, mailto, gotify, etc.)
-      # - APPRISE_URLS=ntfy://ntfy.sh/your-topic
-
-      # Optional: enable Flask debug mode (verbose errors + auto-reload).
-      # Do NOT enable in production — it exposes an interactive debugger.
-      # - FLASK_DEBUG=true
-
-      # Optional: behind a reverse proxy
+      # Phone or chat alerts on failures and recoveries (Apprise URLs,
+      # comma-separated), e.g. ntfys://ntfy.sh/<a-private-topic>
+      # See https://github.com/caronc/apprise for the ~100 services.
+      - APPRISE_URLS=
+      # Behind a reverse proxy, also set:
       # - BEHIND_PROXY=true
+      # - NOVNC_WS_PATH=websockify

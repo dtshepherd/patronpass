@@ -2,40 +2,56 @@
 
 Common problems and how to fix them. For an overview of how a renewal works, see the README.
 
-## Renewal failures
+## Renewal results
 
-Every renewal attempt is recorded in the **Activity** tab with a final state. The five states and what they mean:
+Every attempt is in **Activity**; click a row for the full message,
+which lists the pages the browser went through.
 
-| State | What happened | What to do |
+| Result | What happened | What to do |
 |---|---|---|
-| `RENEWED` | Pass redeemed; expiration parsed from the response | Nothing — this is success |
-| `NO_SESSION` | No NYT cookies on file for this account | Click the key icon and run the capture flow |
-| `SESSION_EXPIRED` | Cookies were sent but NYT rejected them (typically ~30 days old) | Re-capture the session |
-| `LIBRARY_AUTH_FAILED` | Library card / PIN was rejected by EZproxy | Check the card number and PIN; try logging in on the library website directly |
-| `NETWORK_ERROR` | Couldn't reach the library or NYT | Library server may be down; check DNS / firewall; retry in a few minutes |
-| `UNEXPECTED` | Reached an unrecognized end state | Open the Activity row to see the final URL and message; file an issue with that detail |
+| Renewed | A new pass was redeemed | Nothing |
+| Still active | The pass hasn't run out yet (WSJ won't renew early) | Nothing: PatronPass tries again as it ends |
+| No login yet | No saved newspaper password and nobody has logged in | Add the paper's email and password (Edit), or log in once with the key icon |
+| Wants a login | The paper logged the person out and there's no saved password | Same as above |
+| Sent a code | The paper emailed or texted a sign-in code | Key icon → type the code in the dashboard's browser → Save & close |
+| Bot check | The paper showed a "verify you are human" check | Key icon → get past it once → Save & close |
+| Didn't accept the email or password | The paper turned the saved login down | Fix it on the account's Edit page, then **Sign in now** |
+| Library sign-in didn't work | The library turned down the card or PIN | See *Library sign-in* below |
+| Browser problem | Chrome failed | Usually memory: give the container more, and keep `shm_size: 1gb` |
+| No clear result | The pages didn't say what happened | The message lists the pages and buttons seen; please open an issue with it |
 
-## Capture flow won't work
+## The dashboard's browser (key icon)
 
-The one-time NYT capture opens an embedded Chrome that streams to your dashboard via noVNC on port 6100.
+It streams a Chrome running in the container to your dashboard
+(port 6100, or `/websockify` through your proxy).
 
-- **Black screen / "connecting…" forever** — port 6100 isn't reachable. If you're behind a reverse proxy, make sure WebSocket upgrades are forwarded to `:6100` as well as the dashboard on `:1851`.
-- **Capture window opens but the browser crashes** — usually a memory issue inside the container. Bump the container memory limit, or restart the container and retry.
-- **"Save & close" does nothing** — make sure you're actually logged into NYT *and* on a page under `nytimes.com` before clicking save. The capture only stores cookies for that domain.
-- **Subsequent renewals all return `SESSION_EXPIRED`** — sessions naturally age out (~30 days). Just re-capture.
+- **"Connecting…" forever** — port 6100 isn't reachable. Behind a
+  reverse proxy, send `/websockify*` to port 6100 (with WebSockets) and
+  set `NOVNC_WS_PATH=websockify`.
+- **Black screen** — Chrome didn't start. Close it, try again; if it
+  keeps happening, check `docker compose logs patronpass`.
+- **Can't paste** — press Ctrl+V inside the window (the remote browser's
+  own right-click Paste can't see your clipboard), or use the *Type into
+  the browser* box above it.
+- **Save & close** keeps whatever you did (logins, codes typed) in the
+  account's browser profile for the next renewals.
 
-## Library authentication
+## Library sign-in
 
-`LIBRARY_AUTH_FAILED` is by far the most common renewal failure. Things to check:
+"Library sign-in didn't work" is the most common failure. Things to check:
 
 1. **PIN format** — some libraries use the last 4 digits of your phone number, your birthdate (MMDDYY or MMDDYYYY), or a custom PIN you set. Try the same value that works on the library's own website.
-2. **EZproxy URL is current** — libraries occasionally change the redemption URL. Compare the URL configured under *Libraries* with the actual link your library shows for "NYT digital pass" today.
+2. **The redeem link is current** — libraries occasionally change it. Compare the link under *Libraries* with the one your library's NYT / WSJ page shows today.
 3. **Card not yet activated** — newly issued cards sometimes need 24h before EZproxy recognizes them.
 
 ## Scheduling
 
-- **Renewals not running on time** — check that `TZ` is set in `docker-compose.yml`. Without it the scheduler defaults to UTC and renewals can appear hours off.
-- **Renewals run every 24h regardless of expiration** — the scheduler reschedules around the next pass expiration parsed from the renewal response. If parsing fails it falls back to a 24h interval; the activity log will show a generic interval rather than a parsed date.
+- **Times look hours off** — set `TZ` on the container.
+- **When the next try is** — from the pass's end: NYT's account data
+  gives it to the minute; for WSJ, the last day from its account data,
+  or the exact time when PatronPass redeemed it. The first try is a few
+  minutes early, then every few minutes until the new pass comes. With
+  no end known, it checks every 6 hours; after a failure, every hour.
 
 ## Docker
 
