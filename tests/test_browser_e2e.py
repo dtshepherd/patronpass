@@ -161,3 +161,4 @@ def test_no_login_and_no_saved_password(make_site):
     r = renew(paper=FAKE, library_url=make_site(), library_user="123",
               library_pass="4567", account_id=2, timeout=30)
     assert r.state == State.NO_SESSION, r.message
+

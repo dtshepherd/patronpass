@@ -153,9 +153,21 @@ def sanitize_profile_for_launch(account_id: int) -> None:
     Chrome stores 'exit_type' in Preferences and a Sessions/ directory with
     last-session state. On relaunch with --user-data-dir, that triggers a
     'restore tabs?' UI that occludes the page and breaks selenium's first
-    send_keys with 'element not interactable'. Force a clean state."""
+    send_keys with 'element not interactable'. Force a clean state.
+
+    Also clears Chrome's own "profile in use" lock left by a Chrome that
+    didn't close cleanly (e.g. the container restarted mid-run). That
+    lock names the old container, so Chrome would see "in use on another
+    computer" and quit at once. Safe: callers hold our profile lock, so
+    no other Chrome of ours is using this profile.
+    The caller must hold lock_profile(account_id)."""
     import json
     profile = profile_dir_for(account_id)
+    for name in ('SingletonLock', 'SingletonSocket', 'SingletonCookie'):
+        try:
+            os.unlink(os.path.join(profile, name))  # symlinks
+        except OSError:
+            pass
     default = os.path.join(profile, 'Default')
     if not os.path.isdir(default):
         return
@@ -236,10 +248,16 @@ class CaptureSession:
             self.start_url,
         ]
         chrome_args[2:2] = chrome_sandbox_args()
+        sanitize_profile_for_launch(self.account_id)
         self.chrome = subprocess.Popen(
             chrome_args, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(2)
+        if self.chrome.poll() is not None:
+            self.stop()
+            raise RuntimeError("Chrome quit as soon as it started. Try "
+                               "again; if it keeps happening, check the "
+                               "app's log.")
 
         self.vnc = subprocess.Popen([
             'x11vnc', '-display', f':{self.display}',

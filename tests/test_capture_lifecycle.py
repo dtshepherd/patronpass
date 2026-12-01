@@ -74,3 +74,16 @@ def test_stop_all_swallows_per_session_failures():
 
     bad.stop.assert_called_once()
     good.stop.assert_called_once()
+
+
+def test_stale_chrome_lock_is_cleared(tmp_path, monkeypatch):
+    """A Chrome killed mid-run (e.g. a container restart) leaves a lock
+    naming the old container; windowed Chrome then quits at once."""
+    import capture_session as cs
+    monkeypatch.setattr(cs, 'PROFILES_DIR', str(tmp_path))
+    profile = tmp_path / '1'
+    profile.mkdir()
+    for name in ('SingletonLock', 'SingletonSocket', 'SingletonCookie'):
+        (profile / name).symlink_to('old-container-123')
+    cs.sanitize_profile_for_launch(1)
+    assert not any(p.name.startswith('Singleton') for p in profile.iterdir())
