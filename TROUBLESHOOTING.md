@@ -17,10 +17,10 @@ Every renewal attempt is recorded in the **Activity** tab with a final state. Th
 
 ## Capture flow won't work
 
-The one-time NYT capture opens an embedded Chromium that streams to your dashboard via noVNC on port 6100.
+The one-time NYT capture opens an embedded Camoufox browser that streams to your dashboard via noVNC on port 6100.
 
 - **Black screen / "connecting…" forever** — port 6100 isn't reachable. If you're behind a reverse proxy, make sure WebSocket upgrades are forwarded to `:6100` as well as the dashboard on `:1851`.
-- **Capture window opens but Chromium crashes** — usually a memory issue inside the container. Bump the container memory limit, or restart the container and retry.
+- **Capture window opens but the browser crashes** — usually a memory issue inside the container. Bump the container memory limit, or restart the container and retry.
 - **"Save & close" does nothing** — make sure you're actually logged into NYT *and* on a page under `nytimes.com` before clicking save. The capture only stores cookies for that domain.
 - **Subsequent renewals all return `SESSION_EXPIRED`** — sessions naturally age out (~30 days). Just re-capture.
 

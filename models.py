@@ -25,13 +25,17 @@ def _utcnow() -> datetime:
 
 class Account(db.Model):
     """One person's library card + one paper (and that paper's saved
-    browser profile)."""
+    browser profile and, optionally, login)."""
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     library_type = db.Column(db.String(50), nullable=False)
     library_username = db.Column(db.String(100), nullable=False)
     library_password = db.Column(EncryptedString(500), nullable=False)
     newspaper_type = db.Column(db.String(20), nullable=False, default='nyt')
+    # The person's own login for the paper, so renewals can sign in again
+    # by themselves. Optional; encrypted like the library PIN.
+    paper_email = db.Column(EncryptedString(500), nullable=True)
+    paper_password = db.Column(EncryptedString(500), nullable=True)
 
     renewal_hours = db.Column(db.Integer, default=24)
     renewal_interval = db.Column(db.Integer, nullable=True)  # Override; inherits from library if null

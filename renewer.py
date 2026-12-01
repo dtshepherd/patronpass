@@ -1,11 +1,13 @@
-"""Renew a redeem-code newspaper pass with real Chrome.
+"""Renew a redeem-code newspaper pass in Camoufox (see browser.py).
 
 One renewal, for any paper in papers.py:
-  1. Open the library's link for the paper in Chrome, using the account's
-     saved profile (so the person is already logged in to the paper).
+  1. Open the library's link for the paper, using the account's saved
+     profile (so the person is usually still signed in to the paper).
   2. If the library asks for the card, fill in card and PIN and submit.
   3. On the paper's pages, read what they say: renewed, still active, or
-     "log in". Click a redeem button if one is waiting.
+     "log in". If it wants a login and the account has the paper email
+     and password, sign in (signin.py) and open the library link again.
+     Click a redeem button if one is waiting.
   4. Optionally double-check with the paper (NYT: account data gives the
      real end date of the pass).
 
@@ -26,7 +28,6 @@ from urllib.parse import urlparse
 
 import httpx
 
-from cookie_jar import extract_cookies
 from papers import Paper
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,9 @@ class State(str, Enum):
     ACTIVE = "active"              # a pass is still running; nothing to do
     NO_SESSION = "no_session"      # nobody has logged in to the paper yet
     SESSION_EXPIRED = "session_expired"
+    CODE_NEEDED = "code_needed"    # paper sent the person a sign-in code
+    BLOCKED = "blocked"            # bot check the browser couldn't pass
+    PAPER_LOGIN_FAILED = "paper_login_failed"
     LIBRARY_AUTH_FAILED = "library_auth_failed"
     BUSY = "busy"                  # profile in use (login or other run)
     BROWSER_ERROR = "browser_error"
@@ -173,22 +177,27 @@ def describe(snap: Optional[dict]) -> str:
 
 def renew(*, paper: Paper, library_url: str, library_user: str,
           library_pass: str, account_id: int,
+          paper_email: str | None = None, paper_password: str | None = None,
           timeout: float = 120.0) -> RenewalResult:
     """Run one renewal for an account. Never raises."""
     import browser
-    from capture_session import profile_exists
 
     started = datetime.now(timezone.utc)
-    if not profile_exists(account_id):
+    can_sign_in = bool(paper_email and paper_password)
+    if not can_sign_in and not browser.profile_exists(account_id):
         return _result(State.NO_SESSION,
-                       f"Nobody has logged in to {paper.short} for this "
-                       "account yet. Use Log in on the Accounts page.",
-                       started=started)
+                       f"No {paper.short} login yet: add the paper's email "
+                       "and password to the account, or use Log in on the "
+                       "Accounts page.", started=started)
+    cookies: list[dict] = []
     try:
         with browser.profile_lock(account_id, wait=30), \
-                browser.chrome(account_id) as tab:
+                browser.open_browser(account_id) as tab:
             result = _drive(tab, paper, library_url, library_user,
-                            library_pass, timeout, started)
+                            library_pass, timeout, started,
+                            (paper_email, paper_password) if can_sign_in
+                            else None)
+            cookies = tab.cookies()
     except browser.Busy:
         return _result(State.BUSY, "Someone is logging in with this "
                        "account's browser; will try again shortly.",
@@ -201,13 +210,22 @@ def renew(*, paper: Paper, library_url: str, library_user: str,
     verify = VERIFIERS.get(paper.verify or "")
     if verify and result.state in (State.RENEWED, State.ACTIVE,
                                    State.UNEXPECTED):
-        result = verify(account_id, result, started=started)
+        result = verify(cookies, result, started=started)
     return result
 
 
+_SIGN_IN_STATES = {"code": State.CODE_NEEDED, "blocked": State.BLOCKED,
+                   "failed": State.PAPER_LOGIN_FAILED,
+                   "timeout": State.PAPER_LOGIN_FAILED}
+
+
 def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
-           timeout: float, started: datetime) -> RenewalResult:
+           timeout: float, started: datetime,
+           paper_login: Optional[tuple[str, str]] = None) -> RenewalResult:
+    from signin import sign_in
+
     tab.go(library_url)
+    signed_in = False
     trail: list[str] = []
     snap: Optional[dict] = None
     clicks = 0
@@ -237,6 +255,18 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
                            f"{paper.short} pass is still active",
                            expiration=_extract_expiration(snap.get("text", "")),
                            final_url=url, started=started)
+        if kind == "login" and paper_login and not signed_in:
+            signed_in = True
+            logger.info("%s wants a login; signing in", paper.short)
+            r = sign_in(tab, paper, *paper_login)
+            if not r.ok:
+                return _result(_SIGN_IN_STATES[r.state], r.message,
+                               final_url=url, started=started)
+            trail.append(f"signed in to {paper.short}")
+            library_tries = 0  # the library may ask for the card again
+            tab.go(library_url)
+            deadline = max(deadline, time.time() + 60)
+            continue
         if kind == "login":
             return _result(State.SESSION_EXPIRED,
                            f"{paper.short} wants this person to log in "
@@ -268,27 +298,56 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
                    final_url=(snap or {}).get("url"), started=started)
 
 
-def keepalive(*, paper: Paper, account_id: int) -> Optional[bool]:
-    """Visit the paper's home page with the saved profile so its login
-    stays fresh. Returns True/False if we can tell whether the person is
-    still logged in, None if we can't (or the profile was busy)."""
-    import browser
-    from capture_session import profile_exists
+def keepalive(*, paper: Paper, account_id: int,
+              paper_email: str | None = None,
+              paper_password: str | None = None):
+    """Visit the paper with the saved profile so its login stays fresh,
+    signing in again if the paper has logged the person out (and the
+    account has the paper email and password).
 
-    if not profile_exists(account_id):
-        return None
+    Returns a signin.SignInResult: "ok" when signed in, "logged_out" when
+    logged out with no way to sign in, "unknown" if we can't tell, or a
+    sign-in failure ("code", "blocked", "failed", "timeout"). "busy" if
+    the profile was in use."""
+    import browser
+    from signin import SignInResult, sign_in
+
+    can_sign_in = bool(paper_email and paper_password)
+    if not can_sign_in and not browser.profile_exists(account_id):
+        return SignInResult("unknown", "no login yet")
     try:
         with browser.profile_lock(account_id), \
-                browser.chrome(account_id) as tab:
+                browser.open_browser(account_id) as tab:
             tab.go(paper.home_url)
-            time.sleep(20)
+            time.sleep(15)
+            status = signed_in_status(paper, tab.cookies())
+            if status is False and not can_sign_in:
+                return SignInResult("logged_out", (
+                    f"{paper.short} has logged this person out. Add the "
+                    "paper's email and password to the account, or use "
+                    "Log in on the Accounts page."))
+            if status is True or not can_sign_in:
+                return SignInResult("ok" if status else "unknown",
+                                    f"{paper.short} visit done")
+            # Logged out, or we can't tell: the login page says which.
+            result = sign_in(tab, paper, paper_email, paper_password,
+                             start_url=paper.login_url)
+            if result.ok:
+                tab.go(paper.home_url)
+                time.sleep(10)
+            return result
     except browser.Busy:
-        return None
+        return SignInResult("busy", "profile in use")
     except Exception as e:  # noqa: BLE001
         logger.warning("keep-alive visit failed: %s", e)
-        return None
+        return SignInResult("unknown", f"visit failed: {e}")
+
+
+def signed_in_status(paper: Paper, cookies: list[dict]) -> Optional[bool]:
+    """Whether the paper's own data says the person is signed in, or None
+    if this paper has no such check."""
     if paper.verify == "nyt":
-        status, _ = nyt_pass_status(account_id, retries=())
+        status, _ = nyt_pass_status(cookies, retries=())
         return None if status == "unknown" else status != "logged_out"
     return None
 
@@ -299,15 +358,17 @@ _NYT_DATA_LAYER = "https://a.nytimes.com/svc/nyt/data-layer"
 _VERIFY_RETRY_DELAYS = (5, 10, 20)  # NYT's account data lags a renewal
 
 
-def nyt_pass_status(account_id: int, retries=_VERIFY_RETRY_DELAYS
+def nyt_pass_status(cookies: list[dict], retries=_VERIFY_RETRY_DELAYS
                     ) -> tuple[str, Optional[datetime]]:
-    """Ask NYT about this account's library pass, using the saved login.
+    """Ask NYT about this account's library pass, using the browser's
+    cookies (the saved login).
 
     Returns ("active", end) when a library pass runs into the future,
     ("no_pass", None) when logged in without one, ("logged_out", None),
     or ("unknown", None) if NYT couldn't be asked or kept showing an old
     end date."""
-    cookies = extract_cookies(account_id, "nyt")
+    cookies = [c for c in cookies or []
+               if (c.get("domain") or "").lstrip(".").endswith("nytimes.com")]
     if not cookies:
         return "unknown", None
     jar = httpx.Cookies()
@@ -344,9 +405,9 @@ def nyt_pass_status(account_id: int, retries=_VERIFY_RETRY_DELAYS
     return "unknown", None
 
 
-def _verify_nyt(account_id: int, result: RenewalResult, *,
+def _verify_nyt(cookies: list[dict], result: RenewalResult, *,
                 started: datetime) -> RenewalResult:
-    status, end = nyt_pass_status(account_id)
+    status, end = nyt_pass_status(cookies)
     if status == "active":
         state = result.state if result.success else State.ACTIVE
         msg = result.message if result.success else "NYT pass is active"

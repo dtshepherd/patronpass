@@ -66,6 +66,38 @@
             </div>
 
             <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-1">Newspaper sign-in</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Optional. With these, renewals sign in to the paper again by themselves whenever it logs this person out. Stored encrypted. If the paper ever emails a code or shows a "verify you are human" check, you'll get an alert and can finish with Log in on the Accounts page.</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        {{ form.paper_email.label(class="label") }}
+                        {{ form.paper_email(class="input", autocomplete="off", placeholder="you@example.com") }}
+                        {% if form.paper_email.errors %}<p class="mt-1 text-xs text-red-600">{{ form.paper_email.errors[0] }}</p>{% endif %}
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            {{ form.paper_password.label(class="label !mb-0") }}
+                            {% if account and account.paper_password %}
+                            <span class="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+                                {{ icon('check', cls='w-3 h-3') }} Password on file
+                            </span>
+                            {% endif %}
+                        </div>
+                        {{ form.paper_password(class="input", autocomplete="new-password", placeholder=("Type a new password to replace it" if account and account.paper_password else "The paper's password")) }}
+                        {% if account and account.paper_password %}
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Leave blank to keep the saved one.</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% if account and account.paper_password %}
+                <label class="mt-3 flex items-center gap-3">
+                    {{ form.forget_paper_login(class="h-4 w-4 rounded text-brand-600 focus:ring-brand-500") }}
+                    <span class="text-sm">{{ form.forget_paper_login.label.text }}</span>
+                </label>
+                {% endif %}
+            </div>
+
+            <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-4">Renewal</h3>
                 <div class="space-y-4">
                     <div>

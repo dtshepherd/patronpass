@@ -85,6 +85,8 @@ def execute_renewal(account):
         library_user=account.library_username,
         library_pass=account.library_password,
         account_id=account.id,
+        paper_email=account.paper_email,
+        paper_password=account.paper_password,
     )
 
     now = utcnow()
@@ -110,21 +112,31 @@ def execute_renewal(account):
     return result
 
 
-def execute_keepalive(account):
-    """Daily visit to the paper with the saved profile, so the login stays
-    fresh. If the paper shows the person is logged out, say so now rather
-    than at the next renewal."""
+def execute_keepalive(account, *, log_success=False):
+    """Visit the paper with the saved profile so the login stays fresh,
+    signing in again if needed (see renewer.keepalive). Problems are
+    logged and alerted right away, rather than at the next renewal.
+
+    log_success: also log a good result (for "Sign in now" on the
+    Accounts page; the daily visit stays quiet when all is well).
+    Returns the signin.SignInResult, or None if the paper is unknown."""
     paper = account.paper
     if paper is None:
         return None
-    logged_in = keepalive(paper=paper, account_id=account.id)
-    if logged_in is False:
-        msg = (f"{paper.short} has logged this person out. Use Log in on "
-               "the Accounts page.")
-        previous = (RenewalLog.query.filter_by(account_id=account.id)
-                    .order_by(RenewalLog.id.desc()).first())
-        _record_renewal_log(account, success=False, message=msg,
-                            duration_ms=0)
-        if previous is None or previous.success:
-            notify.notify_renewal_failed(account.display_name, msg)
-    return logged_in
+    result = keepalive(paper=paper, account_id=account.id,
+                       paper_email=account.paper_email,
+                       paper_password=account.paper_password)
+    if result.state in ("busy", "unknown") and not log_success:
+        return result
+    if result.ok:
+        if log_success:
+            _record_renewal_log(account, success=True,
+                                message=result.message, duration_ms=0)
+        return result
+    previous = (RenewalLog.query.filter_by(account_id=account.id)
+                .order_by(RenewalLog.id.desc()).first())
+    _record_renewal_log(account, success=False, message=result.message,
+                        duration_ms=0)
+    if previous is None or previous.success:
+        notify.notify_renewal_failed(account.display_name, result.message)
+    return result

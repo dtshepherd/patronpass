@@ -191,3 +191,44 @@ def test_profile_lock_keeps_runs_apart(tmp_path, monkeypatch):
             pass
     with browser.profile_lock(7):  # released after use
         pass
+
+
+def test_paper_login_saved_kept_and_forgotten(app_client, monkeypatch):
+    app_mod, client = app_client
+    monkeypatch.setattr(app_mod, "schedule_account_renewal", lambda a: None)
+    monkeypatch.setattr(app_mod, "cancel_account_renewal", lambda i: None)
+    client.post("/libraries/add", data={
+        "preset": "custom", "name": "Login Lib",
+        "default_renewal_hours": 72, "url_nyt": "https://x/nyt",
+        "active": "y"})
+    with app_mod.app.app_context():
+        key = app_mod.LibraryConfig.query.filter_by(name="Login Lib").one().type
+    base = {"name": "Signer", "library_type": key,
+            "library_username": "1", "library_password": "",
+            "renewal_interval": "", "active": "y"}
+    r = client.post("/accounts/add", data={
+        **base, "newspaper_type": "nyt", "library_password": "2",
+        "paper_email": " me@example.com ", "paper_password": "pw1"})
+    assert r.status_code == 302
+
+    def saved():
+        with app_mod.app.app_context():
+            a = app_mod.Account.query.filter_by(name="Signer").one()
+            raw = app_mod.db.session.execute(app_mod.db.text(
+                "SELECT paper_password FROM account WHERE id = :i"),
+                {"i": a.id}).scalar()
+            return a.id, a.paper_email, a.paper_password, raw
+
+    acct_id, email, pw, raw = saved()
+    assert (email, pw) == ("me@example.com", "pw1")
+    assert raw and raw != "pw1"  # encrypted in the database
+
+    # Edit with the password box blank keeps the saved password.
+    client.post(f"/accounts/{acct_id}/edit", data={
+        **base, "paper_email": "new@example.com", "paper_password": ""})
+    assert saved()[1:3] == ("new@example.com", "pw1")
+
+    client.post(f"/accounts/{acct_id}/edit", data={
+        **base, "paper_email": "new@example.com",
+        "forget_paper_login": "y"})
+    assert saved()[1:3] == (None, None)

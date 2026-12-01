@@ -4,7 +4,8 @@ A library's link for one of these papers signs the patron in with their
 card, then lands on the paper's redeem page; the pass goes onto the
 patron's own paper account. Adding a paper is adding an entry here:
 where its login page is, and what its pages say (or where they go)
-when a pass was added, is still running, or needs the person to log in.
+when a pass was added, is still running, or needs the person to log in,
+and how its sign-in pages behave.
 
 Page wording is matched on the page's visible text, lowercased.
 Addresses are regular expressions matched on the full URL.
@@ -31,6 +32,37 @@ class Signals:
         return None
 
 
+# Sign-in pages, for every paper unless it says otherwise.
+
+# The paper emailed or texted a code: only the person can finish.
+CODE_NEEDED = Signals(texts=(
+    "enter the code", "enter code", "verification code", "we sent a code",
+    "we've sent a code", "we just sent", "check your email for",
+    "check your inbox", "enter the passcode", "one-time passcode sent",
+))
+# A bot check the browser couldn't pass by itself.
+BLOCKED = Signals(
+    texts=("verify you are human", "are you a robot", "press & hold",
+           "press and hold", "complete the security check",
+           "unusual activity"),
+    # Addresses of bot-check frames shown on the page.
+    urls=(r"captcha-delivery\.com", r"hcaptcha\.com", r"recaptcha/api2/bframe",
+          r"challenges\.cloudflare\.com", r"arkoselabs\.com"),
+)
+# The paper turned down the email or password.
+LOGIN_FAILED = Signals(texts=(
+    "incorrect password", "password is incorrect", "wrong password",
+    "password you entered", "doesn't match our records",
+    "does not match our records", "invalid email or password",
+    "invalid username or password", "couldn't find an account",
+    "no account found",
+))
+# Buttons that move a sign-in forward. Anchored, so "Continue with
+# Google" and the like never match.
+SIGN_IN_BUTTONS = (r"^(continue|continue with email|next|log ?in|sign ?in"
+                   r"|submit)$")
+
+
 @dataclass(frozen=True)
 class Paper:
     id: str
@@ -46,6 +78,11 @@ class Paper:
     redeem_buttons: str = r"^(redeem|claim|activate)\b"
     # Extra check after the browser closes; see renewer.VERIFIERS.
     verify: str | None = None
+    # Sign-in pages (see the defaults above).
+    code_needed: Signals = CODE_NEEDED
+    blocked: Signals = BLOCKED
+    login_failed: Signals = LOGIN_FAILED
+    sign_in_buttons: str = SIGN_IN_BUTTONS
 
 
 PAPERS: dict[str, Paper] = {p.id: p for p in (
@@ -75,7 +112,7 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
     Paper(
         id="wsj", name="The Wall Street Journal", short="WSJ",
         host=r"(^|\.)(wsj\.com|dowjones\.com)$",
-        login_url="https://www.wsj.com/",
+        login_url="https://www.wsj.com/client/login",
         home_url="https://www.wsj.com/",
         renewed=Signals(
             texts=("redemption successful",

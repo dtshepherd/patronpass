@@ -5,12 +5,17 @@ A fork of [Pharaoh-Labs/newspaparr](https://github.com/Pharaoh-Labs/newspaparr)
 
 - **Any redeem-code paper**, not just NYT: papers are data in
   `papers.py` (NYT and WSJ so far). One account per person per paper.
-- **Renewals drive real Google Chrome** with the person's saved login
-  (in place, so refreshed logins are kept), sign in to the library,
-  click the redeem button and read the outcome. "Pass still active"
-  is a normal result.
-- **Daily keep-alive visit** per account; alerts if a paper logs the
-  person out.
+- **Renewals drive Camoufox** (a Firefox build that hides automation
+  from bot checks) with the person's saved profile and a fixed browser
+  identity per account. They sign in to the library, click the redeem
+  button and read the outcome. "Pass still active" is a normal result.
+- **Signs in to the paper by itself** with the account's saved paper
+  email and password (optional, encrypted), whenever the paper logs
+  the person out. If the paper emails a code or shows a bot check, it
+  alerts and the person finishes in the in-dashboard browser. No
+  CAPTCHA solving.
+- **Daily keep-alive visit** per account; signs in again or alerts if
+  a paper logs the person out.
 - NYT results are checked against NYT's account data (real end date).
 - Login viewer can run behind a reverse proxy (`NOVNC_WS_PATH`).
 - Fixed: "Add account" crashed.
@@ -131,10 +136,13 @@ forms.py            WTForms classes
 extensions.py       SQLAlchemy + CSRF singletons (avoids circular imports)
 scheduler.py        APScheduler setup, manual triggers, reschedule logic
 helpers.py          Renewal helpers (run, schedule, log) shared by routes + scheduler
-renewer.py          The HTTP-only renewal flow (~240 lines, replaces the old selenium pipeline)
-cookie_jar.py       Linux Chrome v10 cookie decrypt (PBKDF2 'peanuts'/'saltysalt')
-capture_session.py  Xvfb + Chromium + x11vnc + websockify lifecycle for the in-dashboard capture flow
-secrets_at_rest.py  Fernet encryption of library passwords using a SECRET_KEY-derived key
+renewer.py          One renewal in Camoufox: library sign-in, paper sign-in if needed, redeem
+browser.py          Camoufox with an account's saved profile + fixed identity; profile locks
+signin.py           Signs in to a paper with the saved email + password
+papers.py           Each paper as data (pages' wording, login page, buttons)
+libraries.py        Well-known libraries and their redeem links (Add Library presets)
+capture_session.py  Xvfb + Camoufox + x11vnc + websockify for the in-dashboard login
+secrets_at_rest.py  Fernet encryption of library and paper passwords using a SECRET_KEY-derived key
 notify.py           Apprise wrapper — fires on failure, on recovery
 icons.py            Inline-SVG Heroicons helper (drops the Font Awesome CDN)
 paths.py            Single source of truth for filesystem paths

@@ -60,13 +60,13 @@ See the **Architecture (code map)** section of the README. The short version:
 
 - `app.py` is Flask routes only
 - `renewer.py` is the HTTP-only renewal flow (no browser at renewal time)
-- `capture_session.py` runs Xvfb + Chromium + x11vnc + websockify for the one-time login capture
-- `cookie_jar.py` decrypts Chromium's cookie store
+- `capture_session.py` runs Xvfb + Camoufox + x11vnc + websockify for the in-dashboard login
+- `browser.py` runs Camoufox with an account's saved profile; `signin.py` signs in to a paper
 - `secrets_at_rest.py` Fernet-encrypts library passwords with a `SECRET_KEY`-derived key
 - `scheduler.py` / `helpers.py` wrap APScheduler
 - `models.py` / `forms.py` / `extensions.py` are SQLAlchemy / WTForms
 
-The project deliberately avoids Selenium, headless browsers, and CAPTCHA solvers at renewal time — the cookie-bridge approach is the design choice. PRs that re-introduce automation frameworks for renewals will likely be declined unless they're the only viable path for a specific failure mode.
+newspaparr-ng drives Camoufox through Playwright for renewals and paper sign-ins. It does not solve CAPTCHAs: when a paper shows one, the person finishes in the in-dashboard browser.
 
 ## Style
 

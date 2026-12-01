@@ -12,13 +12,16 @@ class AccountForm(FlaskForm):
     """New-account form: one person + one paper. library_password is
     required.
 
-    Paper passwords aren't here at all: the person logs in once in the
-    dashboard's embedded browser, and renewals reuse that saved profile."""
+    The paper's email and password are optional: with them, renewals sign
+    in again by themselves when the paper logs the person out. Without
+    them, the person logs in once in the dashboard's embedded browser."""
     name = StringField('Account Name', validators=[DataRequired()])
     newspaper_type = SelectField('Newspaper', choices=paper_choices())
     library_type = SelectField('Library Type', choices=[])
     library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
     library_password = PasswordField('Library Password/PIN', validators=[DataRequired()])
+    paper_email = StringField('Newspaper Email or Username')
+    paper_password = PasswordField('Newspaper Password', validators=[])
     # Blank means "use the library's default".
     renewal_interval = IntegerField('Renewal Interval Override (hours)',
                                     validators=[Optional(), NumberRange(min=1)])
@@ -26,13 +29,16 @@ class AccountForm(FlaskForm):
 
 
 class EditAccountForm(FlaskForm):
-    """Edit-account form. library_password is OPTIONAL — leaving it blank
-    keeps the existing encrypted value; the route ignores empty submissions.
+    """Edit-account form. library_password and paper_password are
+    OPTIONAL — leaving one blank keeps the saved encrypted value.
     The paper can't change: the saved login belongs to it."""
     name = StringField('Account Name', validators=[DataRequired()])
     library_type = SelectField('Library Type', choices=[])
     library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
     library_password = PasswordField('Library Password/PIN', validators=[])
+    paper_email = StringField('Newspaper Email or Username')
+    paper_password = PasswordField('Newspaper Password', validators=[])
+    forget_paper_login = BooleanField('Forget the saved newspaper login')
     # Blank means "use the library's default".
     renewal_interval = IntegerField('Renewal Interval Override (hours)',
                                     validators=[Optional(), NumberRange(min=1)])

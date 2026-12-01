@@ -39,12 +39,11 @@ def _serve(*payloads):
 
 
 @patch("renewer.time.sleep")
-@patch("renewer.extract_cookies", return_value=COOKIES)
-def test_active_on_first_try(_c, sleep):
+def test_active_on_first_try(sleep):
     end = _now() + timedelta(days=3)
     p = _serve(_payload(ada_end=_iso(end)))
     try:
-        status, got = nyt_pass_status(1)
+        status, got = nyt_pass_status(COOKIES)
     finally:
         p.stop()
     assert status == "active" and abs((got - end).total_seconds()) < 1
@@ -52,12 +51,11 @@ def test_active_on_first_try(_c, sleep):
 
 
 @patch("renewer.time.sleep")
-@patch("renewer.extract_cookies", return_value=COOKIES)
-def test_old_date_then_new_date_retries(_c, sleep):
+def test_old_date_then_new_date_retries(sleep):
     p = _serve(_payload(ada_end=_iso(_now() - timedelta(days=1))),
                _payload(ada_end=_iso(_now() + timedelta(days=3))))
     try:
-        status, _ = nyt_pass_status(1)
+        status, _ = nyt_pass_status(COOKIES)
     finally:
         p.stop()
     assert status == "active"
@@ -65,31 +63,31 @@ def test_old_date_then_new_date_retries(_c, sleep):
 
 
 @patch("renewer.time.sleep")
-@patch("renewer.extract_cookies", return_value=COOKIES)
-def test_always_old_date_is_unknown_not_a_guess(_c, sleep):
+def test_always_old_date_is_unknown_not_a_guess(sleep):
     old = _payload(ada_end=_iso(_now() - timedelta(days=1)))
     p = _serve(*[old] * (1 + len(_VERIFY_RETRY_DELAYS)))
     try:
-        status, end = nyt_pass_status(1)
+        status, end = nyt_pass_status(COOKIES)
     finally:
         p.stop()
     assert (status, end) == ("unknown", None)
     assert sleep.call_args_list == [call(d) for d in _VERIFY_RETRY_DELAYS]
 
 
-@patch("renewer.extract_cookies", return_value=COOKIES)
-def test_logged_out_and_no_pass(_c):
+def test_logged_out_and_no_pass():
     p = _serve(_payload(user_type="anon"), _payload(ada_end=None))
     try:
-        assert nyt_pass_status(1, retries=())[0] == "logged_out"
-        assert nyt_pass_status(1, retries=())[0] == "no_pass"
+        assert nyt_pass_status(COOKIES, retries=())[0] == "logged_out"
+        assert nyt_pass_status(COOKIES, retries=())[0] == "no_pass"
     finally:
         p.stop()
 
 
-@patch("renewer.extract_cookies", return_value=[])
-def test_no_saved_login_is_unknown(_c):
-    assert nyt_pass_status(1) == ("unknown", None)
+def test_no_saved_login_is_unknown():
+    assert nyt_pass_status([]) == ("unknown", None)
+    # Cookies for other sites don't count.
+    other = [{"name": "k", "value": "v", "domain": ".wsj.com"}]
+    assert nyt_pass_status(other) == ("unknown", None)
 
 
 def _page_said(state):
@@ -99,24 +97,24 @@ def _page_said(state):
 def test_verify_adds_real_end_date():
     end = _now() + timedelta(days=3)
     with patch("renewer.nyt_pass_status", return_value=("active", end)):
-        r = _verify_nyt(1, _page_said(State.RENEWED), started=_now())
+        r = _verify_nyt(COOKIES, _page_said(State.RENEWED), started=_now())
     assert r.state == State.RENEWED and r.expiration == end
 
 
 def test_verify_rescues_an_unclear_page_when_pass_is_active():
     end = _now() + timedelta(days=3)
     with patch("renewer.nyt_pass_status", return_value=("active", end)):
-        r = _verify_nyt(1, _page_said(State.UNEXPECTED), started=_now())
+        r = _verify_nyt(COOKIES, _page_said(State.UNEXPECTED), started=_now())
     assert r.state == State.ACTIVE and r.success
 
 
 def test_verify_catches_a_page_that_lied():
     with patch("renewer.nyt_pass_status", return_value=("no_pass", None)):
-        r = _verify_nyt(1, _page_said(State.RENEWED), started=_now())
+        r = _verify_nyt(COOKIES, _page_said(State.RENEWED), started=_now())
     assert r.state == State.UNEXPECTED and not r.success
 
 
 def test_verify_unknown_keeps_page_result():
     prov = _page_said(State.RENEWED)
     with patch("renewer.nyt_pass_status", return_value=("unknown", None)):
-        assert _verify_nyt(1, prov, started=_now()) is prov
+        assert _verify_nyt(COOKIES, prov, started=_now()) is prov

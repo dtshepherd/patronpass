@@ -33,7 +33,9 @@
                         <div>
                             <p class="font-medium">{{ account.display_name }}</p>
                             <p class="text-xs text-gray-500 dark:text-gray-400">
-                                {% if account.profile_captured_at %}
+                                {% if account.paper_email and account.paper_password %}
+                                    Signs in by itself
+                                {% elif account.profile_captured_at %}
                                     Session captured {{ (account.profile_captured_at|localtime).strftime('%b %d') }}
                                 {% else %}
                                     <span class="text-amber-600 dark:text-amber-400">No session captured</span>
@@ -68,7 +70,12 @@
                         <form method="POST" action="{{ url_for('manual_renewal', id=account.id) }}">
                             <button class="btn btn-ghost p-2" title="Renew now">{{ icon('refresh') }}</button>
                         </form>
-                        <a href="{{ url_for('capture_view', id=account.id) }}" class="btn btn-ghost p-2" title="Capture session">{{ icon('key') }}</a>
+                        {% if account.paper_email and account.paper_password %}
+                        <form method="POST" action="{{ url_for('manual_sign_in', id=account.id) }}">
+                            <button class="btn btn-ghost p-2" title="Sign in to the paper now (or check the login)">{{ icon('login') }}</button>
+                        </form>
+                        {% endif %}
+                        <a href="{{ url_for('capture_view', id=account.id) }}" class="btn btn-ghost p-2" title="Log in by hand in the dashboard browser">{{ icon('key') }}</a>
                         <a href="{{ url_for('edit_account', id=account.id) }}" class="btn btn-ghost p-2" title="Edit">{{ icon('pencil') }}</a>
                         <button class="btn btn-ghost p-2 text-red-600 hover:text-red-700 dark:text-red-400" title="Delete" onclick="confirmDelete({{ account.id }}, {{ account.display_name|tojson }})">{{ icon('trash') }}</button>
                     </div>

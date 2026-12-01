@@ -281,6 +281,8 @@ def add_account():
             library_username=form.library_username.data,
             library_password=form.library_password.data,
             newspaper_type=form.newspaper_type.data,
+            paper_email=(form.paper_email.data or '').strip() or None,
+            paper_password=form.paper_password.data or None,
             renewal_hours=library_config.default_renewal_hours,
             renewal_interval=form.renewal_interval.data if form.renewal_interval.data else None,
             active=form.active.data
@@ -303,8 +305,9 @@ def edit_account(id):
     """Edit existing account"""
     account = Account.query.get_or_404(id)
     
-    # Store original library password to preserve if not changed
+    # Store original passwords to preserve if not changed
     original_library_password = account.library_password
+    original_paper_password = account.paper_password
 
     form = EditAccountForm(obj=account)
 
@@ -315,6 +318,7 @@ def edit_account(id):
     # Clear password field on GET to show placeholder
     if request.method == 'GET':
         form.library_password.data = ''
+        form.paper_password.data = ''
 
     if form.validate_on_submit():
         # Find the library configuration to get renewal hours
@@ -332,7 +336,14 @@ def edit_account(id):
             account.library_password = form.library_password.data
         else:
             account.library_password = original_library_password
-            
+
+        if form.forget_paper_login.data:
+            account.paper_email = account.paper_password = None
+        else:
+            account.paper_email = (form.paper_email.data or '').strip() or None
+            account.paper_password = (form.paper_password.data
+                                      or original_paper_password)
+
         account.renewal_hours = library_config.default_renewal_hours
         account.renewal_interval = form.renewal_interval.data if form.renewal_interval.data else None
         account.active = form.active.data
@@ -380,6 +391,24 @@ def manual_renewal(id):
     except Exception as e:
         logger.error(f"Manual renewal crashed for {account.name}: {e}")
         flash(f"Renewal crashed for {account.name}: {e}", "error")
+    return redirect(url_for('accounts'))
+
+
+@app.route('/accounts/<int:id>/signin', methods=['POST'])
+def manual_sign_in(id):
+    """Sign in to the paper now with the saved login (or confirm the
+    person is still signed in)."""
+    account = Account.query.get_or_404(id)
+    if not (account.paper_email and account.paper_password):
+        flash(f"{account.name}: add the newspaper email and password first "
+              "(Edit).", "error")
+        return redirect(url_for('accounts'))
+    result = execute_keepalive(account, log_success=True)
+    if result is not None and result.ok:
+        flash(f"{account.display_name}: {result.message}.", "success")
+    else:
+        flash(f"{account.display_name}: "
+              f"{result.message if result else 'unknown paper'}", "error")
     return redirect(url_for('accounts'))
 
 
@@ -747,6 +776,21 @@ def init_db():
             except Exception as e:
                 logger.error(f"library_config.pass_urls migration failed: {e}")
                 db.session.rollback()
+
+        # Paper login, so renewals can sign in by themselves (newspaparr-ng)
+        for column in ('paper_email', 'paper_password'):
+            try:
+                db.session.execute(db.text(f"SELECT {column} FROM account LIMIT 1"))
+            except Exception:
+                db.session.rollback()
+                try:
+                    logger.info("Adding %s column to account table", column)
+                    db.session.execute(db.text(
+                        f"ALTER TABLE account ADD COLUMN {column} VARCHAR(500)"))
+                    db.session.commit()
+                except Exception as e:
+                    logger.error(f"account.{column} migration failed: {e}")
+                    db.session.rollback()
 
         # Now create/update all tables
         db.create_all()
