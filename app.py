@@ -22,7 +22,6 @@ from libraries import KNOWN_LIBRARIES
 from models import Account, LibraryConfig, RenewalLog
 from papers import PAPERS
 from paths import DATA_DIR, DEFAULT_DB_URL, LOGS_DIR
-import notify
 import scheduler as _scheduler_mod
 from scheduler import cancel_account_renewal, schedule_account_renewal
 from secrets_at_rest import migrate_plaintext_rows

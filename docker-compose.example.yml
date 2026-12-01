@@ -23,10 +23,6 @@ services:
       # Owner of ./data on the host (id -u / id -g).
       - PUID=1000
       - PGID=1000
-      # Phone or chat alerts on failures and recoveries (Apprise URLs,
-      # comma-separated), e.g. ntfys://ntfy.sh/<a-private-topic>
-      # See https://github.com/caronc/apprise for the ~100 services.
-      - APPRISE_URLS=
       # Behind a reverse proxy, also set:
       # - BEHIND_PROXY=true
       # - NOVNC_WS_PATH=websockify

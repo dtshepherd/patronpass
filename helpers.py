@@ -4,12 +4,11 @@ Lives in its own module so app.py is just routes + factory. The two
 public functions:
 
   utcnow()           — naive UTC datetime (replaces deprecated datetime.utcnow)
-  execute_renewal()  — run one renewal, write the log, schedule next, notify
+  execute_renewal()  — run one renewal, write the log, schedule next
   execute_keepalive() — daily visit that keeps a paper login fresh
 """
 from datetime import datetime, timedelta, timezone
 
-import notify
 from extensions import db
 from models import LibraryConfig, RenewalLog
 from renewer import State, keepalive, renew
@@ -88,8 +87,7 @@ def next_run(result, account, now, last_end=None):
 
 
 def execute_renewal(account):
-    """Run one renewal end-to-end: browser run → write log → reschedule
-    → fire notifications on state transitions.
+    """Run one renewal end-to-end: browser run → write log → reschedule.
 
     Returns the renewer.RenewalResult, or None if the library has no
     redeem link for this account's paper (recorded as a failure)."""
@@ -100,14 +98,7 @@ def execute_renewal(account):
         msg = (f"No redeem link for {paper.short if paper else '?'} in "
                "this account's library settings.")
         _record_renewal_log(account, success=False, message=msg, duration_ms=0)
-        notify.notify_renewal_failed(account.display_name, msg)
         return None
-
-    # Detect transitions (failed → ok, ok → failed) so notifications only
-    # fire on state changes — not on every successful renewal.
-    previous = (RenewalLog.query.filter_by(account_id=account.id)
-                .order_by(RenewalLog.id.desc()).first())
-    was_failing = previous is not None and not previous.success
 
     result = renew(
         paper=paper,
@@ -142,21 +133,13 @@ def execute_renewal(account):
                                     last.expiration if last else None)
     db.session.commit()
     schedule_account_renewal(account)
-
-    if result.state == State.BUSY:
-        pass
-    elif not result.success:
-        notify.notify_renewal_failed(account.display_name, result.message)
-    elif was_failing:
-        notify.notify_renewal_recovered(account.display_name)
-
     return result
 
 
 def execute_keepalive(account, *, log_success=False):
     """Visit the paper with the saved profile so the login stays fresh,
     signing in again if needed (see renewer.keepalive). Problems are
-    logged and alerted right away, rather than at the next renewal.
+    logged right away, rather than at the next renewal.
 
     log_success: also log a good result (for "Sign in now" on the
     Accounts page; the daily visit stays quiet when all is well).
@@ -174,10 +157,6 @@ def execute_keepalive(account, *, log_success=False):
             _record_renewal_log(account, success=True,
                                 message=result.message, duration_ms=0)
         return result
-    previous = (RenewalLog.query.filter_by(account_id=account.id)
-                .order_by(RenewalLog.id.desc()).first())
     _record_renewal_log(account, success=False, message=result.message,
                         duration_ms=0)
-    if previous is None or previous.success:
-        notify.notify_renewal_failed(account.display_name, result.message)
     return result

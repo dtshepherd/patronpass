@@ -14,9 +14,9 @@ It runs as one Docker container on a machine at home.
 > [newspaparr](https://github.com/Pharaoh-Labs/newspaparr) by
 > Pharaoh-Labs (MIT), and owes it the idea and much of the groundwork:
 > the dashboard, accounts, encrypted library cards, the browser shown
-> inside the dashboard, scheduling and alerts. Thank you! PatronPass has
-> since grown in its own direction (below) and is not affiliated with
-> newspaparr.
+> inside the dashboard, scheduling and (since removed) alerts. Thank you!
+> PatronPass has since grown in its own direction (below) and is not
+> affiliated with newspaparr.
 
 ## What it does
 
@@ -34,7 +34,8 @@ It runs as one Docker container on a machine at home.
   each account's own saved profile, typing and clicking through
   Chrome's own keyboard and mouse events. No CAPTCHA solving: if a
   paper emails a sign-in code or shows a "verify you are human" check,
-  you get an alert and finish it once in the dashboard.
+  the renewal fails with that reason and you finish it once in the
+  dashboard.
 - **Renews right as the pass ends.** It reads when each pass ends (NYT:
   its account data, to the minute; WSJ: the last day from its account
   data, or the exact time when PatronPass redeemed it). It starts a few
@@ -50,9 +51,10 @@ It runs as one Docker container on a machine at home.
   pastes into it.
 - **Several people, several papers.** One account per person per
   paper, each with its own browser profile.
-- **Alerts.** Failures and recoveries go to your phone or chat through
-  [Apprise](https://github.com/caronc/apprise) (ntfy, Telegram,
-  Discord, email and about 100 more).
+- **Fails visibly.** Every attempt is logged with what the page said.
+  PatronPass sends no alerts itself: point your own monitoring at
+  `/health` (app and schedule up) and `/api/logs` (each attempt as
+  JSON).
 
 ## What you need
 
@@ -109,7 +111,6 @@ Set these as environment variables on the container.
 |---|---|---|
 | `TZ` | UTC | Time zone for the dashboard and logs |
 | `PUID`, `PGID` | 1000 | Owner of the data folder on the host |
-| `APPRISE_URLS` | none | Where to send alerts; comma-separated [Apprise URLs](https://github.com/caronc/apprise/wiki) |
 | `BEHIND_PROXY` | `false` | `true` behind a reverse proxy (trusts its `X-Forwarded-*` headers) |
 | `NOVNC_WS_PATH` | none | Path the dashboard's browser uses through the proxy, e.g. `websockify` |
 | `SECRET_KEY` | made on first start | Encryption key for cards and passwords; stored in `data/secret_key` if not set |
@@ -193,7 +194,6 @@ libraries.py         well-known libraries and their redeem links
 helpers.py           running a renewal, logging it, scheduling the next one
 scheduler.py         the schedule (APScheduler)
 secrets_at_rest.py   encryption of cards and passwords
-notify.py            alerts (Apprise)
 ```
 
 **Dependencies.** `requirements.txt` lists what the app needs;

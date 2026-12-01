@@ -57,7 +57,7 @@ It streams a Chrome running in the container to your dashboard
 
 - **Port 1851 in use** — change the host-side port in `docker-compose.yml` (e.g. `"8080:1851"`).
 - **Permission errors on `data/`** — match `PUID` / `PGID` in compose to the owner of the bind-mounted directory.
-- **Container restart loop** — `docker compose logs --tail=100 patronpass` to see why. The most common causes are a malformed `APPRISE_URLS` value or a corrupted SQLite file (rare; restore from a backup of `data/`).
+- **Container restart loop** — `docker compose logs --tail=100 patronpass` to see why. A common cause is a corrupted SQLite file (rare; restore from a backup of `data/`).
 
 ## Debug logging
 

@@ -29,7 +29,3 @@ gunicorn>=21.0.0
 
 # Browser-in-browser capture (noVNC bridge to a real Chrome)
 websockify>=0.11.0
-
-# Notifications via ~80 services (discord, ntfy, mailto, slack, gotify, ...).
-# Configure with APPRISE_URLS env var (comma-separated apprise:// URLs).
-apprise>=1.9.0
