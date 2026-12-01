@@ -21,7 +21,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Optional
 from urllib.parse import urlparse
@@ -60,6 +60,9 @@ class RenewalResult:
     expiration: Optional[datetime] = None
     final_url: Optional[str] = None
     duration_ms: int = 0
+    # The pass's last day when the paper gives only a date, not a time
+    # (WSJ). Used for scheduling; `expiration` stays for exact times.
+    end_date: Optional[date] = None
 
     @property
     def success(self) -> bool:
@@ -195,8 +198,9 @@ def renew(*, paper: Paper, library_url: str, library_user: str,
                 browser.open_browser(account_id) as tab:
             # Ask the paper first: if the pass is still running, there's
             # nothing to redeem and no need to click through its pages.
-            precheck = PRECHECKS.get(paper.verify or "")
-            early = precheck(tab.cookies(), started=started) if precheck else None
+            precheck = PRECHECKS.get(paper.id)
+            early, end_date = (precheck(tab, started=started) if precheck
+                               else (None, None))
             if early is not None:
                 return early
             result = _drive(tab, paper, library_url, library_user,
@@ -217,6 +221,8 @@ def renew(*, paper: Paper, library_url: str, library_user: str,
     if verify and result.state in (State.RENEWED, State.ACTIVE,
                                    State.UNEXPECTED):
         result = verify(cookies, result, started=started)
+    if result.state == State.ACTIVE and result.end_date is None:
+        result.end_date = end_date
     return result
 
 
@@ -431,20 +437,66 @@ def _verify_nyt(cookies: list[dict], result: RenewalResult, *,
 VERIFIERS = {"nyt": _verify_nyt}
 
 
-def _precheck_nyt(cookies: list[dict], *, started: datetime
-                  ) -> Optional[RenewalResult]:
+def _precheck_nyt(tab, *, started: datetime):
     """Before redeeming: if NYT's account data shows a pass running into
-    the future, report it and stop. None means go ahead and redeem."""
-    status, end = nyt_pass_status(cookies, retries=())
+    the future, report it and stop. Returns (result or None, None)."""
+    status, end = nyt_pass_status(tab.cookies(), retries=())
     if status != "active":
-        return None
+        return None, None
     return _result(State.ACTIVE,
                    f"NYT pass is still active (until {end:%b %d %H:%M} UTC);"
-                   " nothing to redeem", expiration=end, started=started)
+                   " nothing to redeem", expiration=end,
+                   started=started), None
 
 
-# Checks run before opening the library link; see _precheck_nyt.
-PRECHECKS = {"nyt": _precheck_nyt}
+_WSJ_SUBSCRIPTIONS = "https://customercenter.wsj.com/api/mh/subscriptions"
+_EASTERN = "America/New_York"   # WSJ's dates are its own (New York) days
+
+
+def wsj_pass_end_date(tab) -> Optional[date]:
+    """The last day of the WSJ pass, from WSJ's account data (it gives a
+    date, no time), or None if it can't be read."""
+    tab.go(_WSJ_SUBSCRIPTIONS)
+    for _ in range(10):
+        time.sleep(1.5)
+        try:
+            data = json.loads(tab.js(
+                "document.body ? document.body.innerText : ''") or "")
+            break
+        except Exception:  # noqa: BLE001 — not loaded yet, or not JSON
+            continue
+    else:
+        return None
+    days = []
+    for sub in ((data.get("subscriptions") or {}).get("data") or []):
+        try:
+            days.append(datetime.strptime(sub.get("expirationDate") or "",
+                                          "%m/%d/%Y").date())
+        except ValueError:
+            continue
+    return max(days) if days else None
+
+
+def _precheck_wsj(tab, *, started: datetime):
+    """Before redeeming: if WSJ's pass runs past today (New York time),
+    stop (WSJ won't renew early). On its last day, or if the date can't
+    be read, go ahead; the date is passed on for scheduling."""
+    import pytz
+    end_date = wsj_pass_end_date(tab)
+    today = datetime.now(pytz.timezone(_EASTERN)).date()
+    if end_date and end_date > today:
+        result = _result(State.ACTIVE,
+                         f"WSJ pass is still active (last day {end_date:%b %d});"
+                         " nothing to redeem", started=started)
+        result.end_date = end_date
+        return result, end_date
+    return None, end_date
+
+
+# Checks run before opening the library link, by paper id. Each returns
+# (a result to stop with, or None; the pass's last day if only that is
+# known).
+PRECHECKS = {"nyt": _precheck_nyt, "wsj": _precheck_wsj}
 
 
 # ---------- helpers ----------

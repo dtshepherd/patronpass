@@ -88,16 +88,49 @@ def test_next_run_by_outcome():
     now = datetime(2026, 12, 1, 12, 0)
     acct = SimpleNamespace(effective_renewal_interval=72)
     end = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    # Known end: start 5 minutes early.
     assert next_run(_result(State.RENEWED, end), acct, now) == \
-        end.replace(tzinfo=None) + timedelta(minutes=1)
-    assert next_run(_result(State.RENEWED), acct, now) == now + timedelta(hours=72)
+        datetime(2026, 12, 4, 11, 55)
+    # Redeemed, no date from the paper: one pass length, 5 minutes early.
+    assert next_run(_result(State.RENEWED), acct, now) == \
+        now + timedelta(hours=72) - timedelta(minutes=5)
     assert next_run(_result(State.ACTIVE), acct, now) == now + STILL_ACTIVE_RECHECK
     assert next_run(_result(State.BUSY), acct, now) == now + BUSY_RETRY
     assert next_run(_result(State.SESSION_EXPIRED), acct, now) == now + FAILED_RETRY
-    # An end date already in the past is ignored.
+    # An end long past is ignored.
     past = datetime(2026, 11, 1, tzinfo=timezone.utc)
     assert next_run(_result(State.ACTIVE, past), acct, now) == \
         now + STILL_ACTIVE_RECHECK
+
+
+def test_near_the_end_it_retries_every_few_minutes():
+    """Pass ends 9:00. Tried at 8:55, WSJ says "still active": try again
+    at 8:58, 9:01... until the new pass comes, for up to an hour."""
+    from helpers import next_run
+    acct = SimpleNamespace(effective_renewal_interval=72)
+    end = datetime(2026, 12, 4, 9, 0)
+    still = _result(State.ACTIVE)  # WSJ gives no time; the app knows it
+    assert next_run(still, acct, datetime(2026, 12, 4, 8, 55), end) == \
+        datetime(2026, 12, 4, 8, 58)
+    assert next_run(still, acct, datetime(2026, 12, 4, 9, 40), end) == \
+        datetime(2026, 12, 4, 9, 43)
+    # More than an hour late: the guess was wrong; back to every 6 hours.
+    assert next_run(still, acct, datetime(2026, 12, 4, 10, 5), end) == \
+        datetime(2026, 12, 4, 16, 5)
+
+
+def test_end_known_only_as_a_date():
+    """WSJ's data says the last day is Dec 3 (no time). Before then, wait
+    for the start of that day (New York time); on it, every 30 min."""
+    from datetime import date
+    from helpers import next_run
+    acct = SimpleNamespace(effective_renewal_interval=72)
+    r = _result(State.ACTIVE)
+    r.end_date = date(2026, 12, 3)
+    start_of_day = datetime(2026, 12, 3, 5, 0)  # midnight New York, in UTC
+    assert next_run(r, acct, datetime(2026, 12, 1, 22, 0)) == start_of_day
+    assert next_run(r, acct, datetime(2026, 12, 3, 14, 0)) == \
+        datetime(2026, 12, 3, 14, 30)
 
 
 # ---------- forms (also covers the upstream "Add account" crash) ----------

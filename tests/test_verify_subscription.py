@@ -120,11 +120,26 @@ def test_verify_unknown_keeps_page_result():
         assert _verify_nyt(COOKIES, prov, started=_now()) is prov
 
 
+class _Tab:
+    """Just enough of browser.Tab for the prechecks."""
+    def __init__(self, page_text=""):
+        self.page_text = page_text
+
+    def cookies(self):
+        return COOKIES
+
+    def go(self, url):
+        pass
+
+    def js(self, expression):
+        return self.page_text
+
+
 def test_precheck_stops_when_pass_still_running():
     from renewer import _precheck_nyt
     end = _now() + timedelta(days=2)
     with patch("renewer.nyt_pass_status", return_value=("active", end)):
-        r = _precheck_nyt(COOKIES, started=_now())
+        r, _ = _precheck_nyt(_Tab(), started=_now())
     assert r.state == State.ACTIVE and r.expiration == end
 
 
@@ -132,4 +147,24 @@ def test_precheck_goes_ahead_otherwise():
     from renewer import _precheck_nyt
     for status in ("no_pass", "logged_out", "unknown"):
         with patch("renewer.nyt_pass_status", return_value=(status, None)):
-            assert _precheck_nyt(COOKIES, started=_now()) is None
+            assert _precheck_nyt(_Tab(), started=_now()) == (None, None)
+
+
+def _wsj(day):
+    import json
+    return _Tab(json.dumps({"subscriptions": {"data": [
+        {"expirationDate": day.strftime("%m/%d/%Y"), "created": "x"}]}}))
+
+
+@patch("renewer.time.sleep")
+def test_wsj_precheck_by_last_day(_sleep):
+    import pytz
+    from renewer import _precheck_wsj
+    today = datetime.now(pytz.timezone("America/New_York")).date()
+    later = today + timedelta(days=2)
+    r, end = _precheck_wsj(_wsj(later), started=_now())
+    assert r.state == State.ACTIVE and r.end_date == later == end
+    # On the last day (or after) go ahead, passing the date on.
+    assert _precheck_wsj(_wsj(today), started=_now()) == (None, today)
+    # Unreadable: go ahead.
+    assert _precheck_wsj(_Tab("<html>"), started=_now()) == (None, None)

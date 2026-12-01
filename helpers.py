@@ -36,25 +36,55 @@ def _record_renewal_log(account, *, success, message, duration_ms,
     db.session.commit()
 
 
-# When to try again, by outcome (the pass end date wins when known).
-STILL_ACTIVE_RECHECK = timedelta(hours=6)  # e.g. WSJ won't renew early
+# When to try again, by outcome. Near a pass's end the app starts a
+# little early and keeps trying until the paper hands out the new pass
+# (WSJ won't renew a pass that's still running).
+EARLY = timedelta(minutes=5)            # start this long before the end
+NEAR_END_RETRY = timedelta(minutes=3)   # then retry this often...
+NEAR_END_WINDOW = timedelta(hours=1)    # ...until this long after it
+END_DAY_RETRY = timedelta(minutes=30)   # end known only as a date (WSJ)
+END_DAY_WINDOW = timedelta(hours=36)    # from the start of that day
+STILL_ACTIVE_RECHECK = timedelta(hours=6)  # end not known at all
 FAILED_RETRY = timedelta(hours=1)
 BUSY_RETRY = timedelta(minutes=10)
 
 
-def next_run(result, account, now):
-    """When to run this account's next renewal, given this result."""
-    if result.success and result.expiration:
-        end = result.expiration.replace(tzinfo=None)
-        if end > now:
-            return end + timedelta(minutes=1)
-    if result.state == State.RENEWED:
-        return now + timedelta(hours=account.effective_renewal_interval)
-    if result.state == State.ACTIVE:
-        return now + STILL_ACTIVE_RECHECK
+def _naive_utc(dt):
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) \
+        if dt.tzinfo else dt
+
+
+def next_run(result, account, now, last_end=None):
+    """When to run this account's next renewal, given this result.
+
+    last_end: the pass end time from an earlier run (exact), used when
+    this result has none (e.g. WSJ said "still active")."""
     if result.state == State.BUSY:
         return now + BUSY_RETRY
-    return now + FAILED_RETRY
+    if not result.success:
+        return now + FAILED_RETRY
+
+    end = _naive_utc(result.expiration) if result.expiration else None
+    if end is None and result.state == State.RENEWED:
+        end = now + timedelta(hours=account.effective_renewal_interval)
+    if end is None and result.state == State.ACTIVE and last_end:
+        end = _naive_utc(last_end)
+    if end is not None:
+        if now < end - EARLY:
+            return end - EARLY
+        if now < end + NEAR_END_WINDOW:
+            return now + NEAR_END_RETRY
+
+    if result.state == State.ACTIVE and result.end_date:
+        import pytz
+        day = pytz.timezone("America/New_York").localize(
+            datetime.combine(result.end_date, datetime.min.time()))
+        day_start = _naive_utc(day)
+        if now < day_start:
+            return day_start
+        if now < day_start + END_DAY_WINDOW:
+            return now + END_DAY_RETRY
+    return now + STILL_ACTIVE_RECHECK
 
 
 def execute_renewal(account):
@@ -90,6 +120,16 @@ def execute_renewal(account):
     )
 
     now = utcnow()
+    # A pass the app just redeemed with no end date from the paper (WSJ)
+    # ends one pass length from now: record that, so the next run can
+    # start just before it.
+    if result.state == State.RENEWED and result.expiration is None:
+        result.expiration = (now + timedelta(
+            hours=account.effective_renewal_interval)).replace(
+            tzinfo=timezone.utc)
+    last = (RenewalLog.query.filter(RenewalLog.account_id == account.id,
+                                    RenewalLog.expiration.isnot(None))
+            .order_by(RenewalLog.id.desc()).first())
     if result.state != State.BUSY:
         _record_renewal_log(
             account,
@@ -98,7 +138,8 @@ def execute_renewal(account):
             expiration=result.expiration,
         )
         account.last_renewal = now
-    account.next_renewal = next_run(result, account, now)
+    account.next_renewal = next_run(result, account, now,
+                                    last.expiration if last else None)
     db.session.commit()
     schedule_account_renewal(account)
 
