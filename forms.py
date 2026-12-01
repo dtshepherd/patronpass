@@ -4,14 +4,17 @@ from wtforms import (BooleanField, IntegerField, PasswordField, SelectField,
                      StringField)
 from wtforms.validators import DataRequired, NumberRange
 
+from papers import PAPERS, choices as paper_choices
+
 
 class AccountForm(FlaskForm):
-    """New-account form. library_password is required.
+    """New-account form: one person + one paper. library_password is
+    required.
 
-    NYT credentials aren't here at all — cookies captured via the
-    dashboard's noVNC capture flow are the auth path; the renewer
-    doesn't read NYT username/password."""
+    Paper passwords aren't here at all: the person logs in once in the
+    dashboard's embedded browser, and renewals reuse that saved profile."""
     name = StringField('Account Name', validators=[DataRequired()])
+    newspaper_type = SelectField('Newspaper', choices=paper_choices())
     library_type = SelectField('Library Type', choices=[])
     library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
     library_password = PasswordField('Library Password/PIN', validators=[DataRequired()])
@@ -21,7 +24,8 @@ class AccountForm(FlaskForm):
 
 class EditAccountForm(FlaskForm):
     """Edit-account form. library_password is OPTIONAL — leaving it blank
-    keeps the existing encrypted value; the route ignores empty submissions."""
+    keeps the existing encrypted value; the route ignores empty submissions.
+    The paper can't change: the saved login belongs to it."""
     name = StringField('Account Name', validators=[DataRequired()])
     library_type = SelectField('Library Type', choices=[])
     library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
@@ -31,17 +35,13 @@ class EditAccountForm(FlaskForm):
 
 
 class LibraryForm(FlaskForm):
-    """Library configuration — the EZproxy NYT URL and a couple defaults."""
+    """Library configuration: a redeem link per paper (fields url_<paper>,
+    added below) and a couple of defaults."""
     name = StringField('Library Name', validators=[DataRequired()])
     type = SelectField('Library Type', choices=[
         ('generic_oclc', 'OCLC Library'),
         ('custom', 'Custom Library'),
     ])
-    nyt_url = StringField(
-        'NYT Access URL',
-        validators=[DataRequired()],
-        description='Direct URL for NYT access through your library',
-    )
     homepage = StringField(
         'Library Homepage (optional)',
         description='Main library website URL for linking',
@@ -49,7 +49,18 @@ class LibraryForm(FlaskForm):
     default_renewal_hours = IntegerField(
         'Default Renewal Hours',
         validators=[NumberRange(min=1, max=168)],
-        default=24,
-        description='Renewals will run at this interval + 1 minute',
+        default=72,
+        description='How long a pass lasts; also the retry interval '
+                    'after a failed renewal',
     )
     active = BooleanField('Active', default=True)
+
+    def paper_fields(self):
+        return [getattr(self, f'url_{p}') for p in PAPERS]
+
+
+for _p in PAPERS.values():
+    setattr(LibraryForm, f'url_{_p.id}', StringField(
+        f'{_p.name} redeem link',
+        description=f"The library's link for {_p.short} (leave empty if "
+                    "this library doesn't offer it)"))

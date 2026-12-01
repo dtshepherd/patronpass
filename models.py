@@ -2,15 +2,17 @@
 
 Three tables:
 - Account            one row per (library card + person) pair
-- LibraryConfig      one row per library that exposes an EZproxy NYT pass
+- LibraryConfig      one row per library, with its redeem link per paper
 - RenewalLog         one row per renewal attempt, success or failure
 
 Imports `db` from extensions.py so the models can be imported anywhere
 without dragging app.py along.
 """
+import json
 from datetime import datetime, timezone
 
 from extensions import db
+from papers import PAPERS
 from secrets_at_rest import EncryptedString
 
 
@@ -22,7 +24,8 @@ def _utcnow() -> datetime:
 
 
 class Account(db.Model):
-    """A library card → newspaper account binding."""
+    """One person's library card + one paper (and that paper's saved
+    browser profile)."""
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     library_type = db.Column(db.String(50), nullable=False)
@@ -39,8 +42,12 @@ class Account(db.Model):
     profile_captured_at = db.Column(db.DateTime, nullable=True)
 
     @property
+    def paper(self):
+        return PAPERS.get(self.newspaper_type or 'nyt')
+
+    @property
     def display_name(self):
-        return f"{self.name} (NYT)"
+        return f"{self.name} ({self.paper.short if self.paper else '?'})"
 
     @property
     def effective_renewal_interval(self):
@@ -54,14 +61,26 @@ class Account(db.Model):
 
 
 class LibraryConfig(db.Model):
-    """A library's EZproxy NYT redemption endpoint."""
+    """A library and its redeem links, one per paper."""
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     type = db.Column(db.String(50), nullable=False)
     homepage = db.Column(db.String(500))
-    nyt_url = db.Column(db.String(500))           # Direct NYT access URL via EZproxy
+    nyt_url = db.Column(db.String(500))   # pre-fork; read as pass_urls['nyt']
+    pass_urls = db.Column(db.Text)        # JSON {paper id: redeem link}
     default_renewal_hours = db.Column(db.Integer, default=24)
     active = db.Column(db.Boolean, default=True)
+
+    def pass_url(self, paper_id: str):
+        urls = json.loads(self.pass_urls or '{}')
+        if paper_id == 'nyt' and not urls.get('nyt'):
+            return self.nyt_url or None
+        return urls.get(paper_id) or None
+
+    def set_pass_urls(self, urls: dict) -> None:
+        self.pass_urls = json.dumps({k: v.strip() for k, v in urls.items()
+                                     if v and v.strip()})
+        self.nyt_url = None
 
 
 class RenewalLog(db.Model):

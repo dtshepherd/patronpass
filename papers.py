@@ -1,0 +1,103 @@
+"""Redeem-code newspapers as data.
+
+A library's link for one of these papers signs the patron in with their
+card, then lands on the paper's redeem page; the pass goes onto the
+patron's own paper account. Adding a paper is adding an entry here:
+where its login page is, and what its pages say (or where they go)
+when a pass was added, is still running, or needs the person to log in.
+
+Page wording is matched on the page's visible text, lowercased.
+Addresses are regular expressions matched on the full URL.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Signals:
+    texts: tuple[str, ...] = ()
+    urls: tuple[str, ...] = ()
+
+    def match(self, url: str, text: str) -> str | None:
+        """The first signal found on this page, or None."""
+        for t in self.texts:
+            if t in text:
+                return t
+        for u in self.urls:
+            if re.search(u, url):
+                return u
+        return None
+
+
+@dataclass(frozen=True)
+class Paper:
+    id: str
+    name: str
+    short: str
+    host: str              # regex on the hostname: "this is the paper's site"
+    login_url: str         # opened when a person logs in from the dashboard
+    home_url: str          # visited daily to keep the login fresh
+    renewed: Signals       # a pass was just added
+    still_active: Signals  # nothing to redeem: a pass is still running
+    login_needed: Signals  # the paper wants the person to log in
+    # Labels of buttons that move the redemption forward.
+    redeem_buttons: str = r"^(redeem|claim|activate)\b"
+    # Extra check after the browser closes; see renewer.VERIFIERS.
+    verify: str | None = None
+
+
+PAPERS: dict[str, Paper] = {p.id: p for p in (
+    Paper(
+        id="nyt", name="The New York Times", short="NYT",
+        host=r"(^|\.)nytimes\.com$",
+        login_url="https://myaccount.nytimes.com/auth/login",
+        home_url="https://www.nytimes.com/",
+        renewed=Signals(
+            texts=("your pass is active and will expire on",
+                   "you've claimed your nytimes pass",
+                   "thank you for becoming a subscriber",
+                   "you now have unlimited access"),
+            urls=(r"purchase-confirmation",),
+        ),
+        still_active=Signals(
+            texts=("already associated with an active new york times "
+                   "subscription",),
+        ),
+        login_needed=Signals(
+            texts=("log in or create an account",),
+            urls=(r"//myaccount\.nytimes\.com/auth/login",),
+        ),
+        # The redeem page usually redeems by itself when it loads.
+        verify="nyt",
+    ),
+    Paper(
+        id="wsj", name="The Wall Street Journal", short="WSJ",
+        host=r"(^|\.)(wsj\.com|dowjones\.com)$",
+        login_url="https://www.wsj.com/",
+        home_url="https://www.wsj.com/",
+        renewed=Signals(
+            texts=("redemption successful",
+                   "you now have full access to wsj.com",
+                   "thank you for subscribing"),
+        ),
+        still_active=Signals(
+            texts=("looks like you already have a subscription",),
+            urls=(r"//partner\.wsj\.com/.*/welcome-back",),
+        ),
+        login_needed=Signals(
+            urls=(r"//sso\.accounts\.dowjones\.com/", r"//accounts\.wsj\.com/"),
+        ),
+        redeem_buttons=r"^(redeem|claim|activate|submit|continue)\b",
+    ),
+)}
+
+
+def paper(paper_id: str) -> Paper:
+    return PAPERS[paper_id]
+
+
+def choices() -> list[tuple[str, str]]:
+    """(id, name) pairs for forms."""
+    return [(p.id, p.name) for p in PAPERS.values()]

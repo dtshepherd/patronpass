@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 # circular dependency.
 _app = None
 _execute_renewal = None
+_execute_keepalive = None
 _scheduler: BackgroundScheduler | None = None
 
 
@@ -43,20 +44,22 @@ def cancel_account_renewal(account_id: int) -> None:
     is none — used after edits and on account deletion."""
     if _scheduler is None:
         return
-    try:
-        _scheduler.remove_job(f'renewal_{account_id}')
-    except Exception:
-        pass
+    for job_id in (f'renewal_{account_id}', f'keepalive_{account_id}'):
+        try:
+            _scheduler.remove_job(job_id)
+        except Exception:
+            pass
 
 
-def init(app, execute_renewal_fn) -> None:
+def init(app, execute_renewal_fn, execute_keepalive_fn=None) -> None:
     """Bind this module to the Flask app and the renewal entry point.
 
     Idempotent — repeated calls don't double-start the scheduler. Called
     once at app startup before any schedule_* calls."""
-    global _app, _execute_renewal, _scheduler
+    global _app, _execute_renewal, _execute_keepalive, _scheduler
     _app = app
     _execute_renewal = execute_renewal_fn
+    _execute_keepalive = execute_keepalive_fn
     if _scheduler is None:
         _scheduler = BackgroundScheduler()
         _scheduler.start()
@@ -80,6 +83,7 @@ def schedule_account_renewal(account) -> None:
     if _scheduler is None:
         raise RuntimeError("scheduler.init() was not called before schedule_account_renewal()")
 
+    _schedule_keepalive(account)
     job_id = f'renewal_{account.id}'
     try:
         _scheduler.remove_job(job_id)
@@ -145,3 +149,32 @@ def _run_account_renewal(account_id: int) -> None:
                 schedule_account_renewal(account)
             except Exception as e:
                 logger.error(f"Failed to reschedule {account.name}: {e}")
+
+
+KEEPALIVE_HOURS = 24
+
+
+def _schedule_keepalive(account) -> None:
+    """A daily visit to the paper with the saved profile, at a slightly
+    different time each day. Left alone if already scheduled."""
+    if _execute_keepalive is None:
+        return
+    job_id = f'keepalive_{account.id}'
+    if _scheduler.get_job(job_id):
+        return
+    _scheduler.add_job(
+        func=_run_keepalive,
+        trigger=IntervalTrigger(hours=KEEPALIVE_HOURS, jitter=3600),
+        id=job_id, args=[account.id], replace_existing=True,
+    )
+
+
+def _run_keepalive(account_id: int) -> None:
+    with _app.app_context():
+        account = db.session.get(Account, account_id)
+        if not account or not account.active:
+            return
+        try:
+            _execute_keepalive(account)
+        except Exception as e:  # noqa: BLE001 — keep the scheduler alive
+            logger.error(f"Keep-alive visit crashed for {account.name}: {e}")

@@ -1,3 +1,24 @@
+# newspaparr-ng
+
+A fork of [Pharaoh-Labs/newspaparr](https://github.com/Pharaoh-Labs/newspaparr)
+(MIT). What's different:
+
+- **Any redeem-code paper**, not just NYT: papers are data in
+  `papers.py` (NYT and WSJ so far). One account per person per paper.
+- **Renewals drive real Google Chrome** with the person's saved login
+  (in place, so refreshed logins are kept), sign in to the library,
+  click the redeem button and read the outcome. "Pass still active"
+  is a normal result.
+- **Daily keep-alive visit** per account; alerts if a paper logs the
+  person out.
+- NYT results are checked against NYT's account data (real end date).
+- Login viewer can run behind a reverse proxy (`NOVNC_WS_PATH`).
+- Fixed: "Add account" crashed.
+
+Upstream's README follows, unchanged.
+
+---
+
 # Newspaparr
 
 Self-hosted automation for keeping your library-provided **New York Times** digital pass active. One capture of your NYT session, then daily renewals that finish in about a second each.

@@ -5,17 +5,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DEBIAN_FRONTEND=noninteractive
 
-# Capture flow needs a real Chrome (rendered into Xvfb, streamed via x11vnc
-# through websockify to the user's browser). Renewals are HTTP-only and don't
-# touch the browser at all.
+# Real Google Chrome (not Debian's Chromium: bot checks treat it more like
+# an ordinary visitor). Used with a window on a hidden screen (Xvfb) both
+# for the in-dashboard login (streamed via x11vnc + websockify) and for
+# renewals and daily visits. amd64 only.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl gosu \
-        chromium \
-        xvfb x11vnc \
-        # Chromium runtime libs (needed by chromium even when not displayed)
-        libnss3 libgbm1 libasound2 libxss1 libxshmfence1 \
-    && rm -rf /var/lib/apt/lists/* \
-    && ln -s /usr/bin/chromium /usr/bin/google-chrome 2>/dev/null || true
+        ca-certificates curl gnupg gosu \
+        xvfb x11vnc fonts-liberation \
+    && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
+        | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
+    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg]" \
+        "https://dl.google.com/linux/chrome/deb/ stable main" \
+        > /etc/apt/sources.list.d/google-chrome.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends google-chrome-stable \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

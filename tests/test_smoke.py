@@ -44,8 +44,8 @@ def test_renewer_state_enum_complete():
     """The State enum is the contract used by app._execute_renewal — make
     sure every member the app cares about is there."""
     from renewer import State
-    expected = {"RENEWED", "NO_SESSION", "SESSION_EXPIRED",
-                "LIBRARY_AUTH_FAILED", "NETWORK_ERROR", "UNEXPECTED"}
+    expected = {"RENEWED", "ACTIVE", "NO_SESSION", "SESSION_EXPIRED",
+                "LIBRARY_AUTH_FAILED", "BUSY", "BROWSER_ERROR", "UNEXPECTED"}
     actual = {s.name for s in State}
     missing = expected - actual
     assert not missing, f"renewer.State is missing: {missing}"

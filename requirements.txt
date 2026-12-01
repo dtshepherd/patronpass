@@ -15,8 +15,11 @@ python-dateutil>=2.8.0
 # Database
 sqlalchemy>=2.0.0
 
-# Renewal HTTP client (replaces the old selenium browser pipeline)
+# HTTP client (NYT account check, Chrome DevTools discovery)
 httpx>=0.27.0
+
+# Talking to Chrome over the DevTools protocol (renewals)
+websocket-client>=1.7.0
 
 # Cookie decryption (Chrome v10 AES-CBC + PBKDF2)
 cryptography>=42.0.0

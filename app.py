@@ -1,5 +1,5 @@
 """
-Flask web application for NYT Auto-Renewal System
+Flask web application for newspaparr-ng: library-pass renewals for redeem-code newspapers
 Provides web UI for configuration, monitoring, and management
 """
 
@@ -14,16 +14,17 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from extensions import db, migrate
 from forms import AccountForm, EditAccountForm, LibraryForm
-from helpers import execute_renewal, utcnow
+from helpers import execute_keepalive, execute_renewal, utcnow
 from icons import icon
 from models import Account, LibraryConfig, RenewalLog
+from papers import PAPERS
 from paths import DATA_DIR, DEFAULT_DB_URL, LOGS_DIR
 import notify
 import scheduler as _scheduler_mod
 from scheduler import cancel_account_renewal, schedule_account_renewal
 from secrets_at_rest import migrate_plaintext_rows
 
-__version__ = '1.1.0'
+__version__ = '2.0.0-ng'
 
 startup_time = utcnow()
 
@@ -140,6 +141,7 @@ def inject_app_info():
         'app_version': __version__,
         'app_uptime': uptime_str,
         'account_count': account_count,
+        'papers': list(PAPERS.values()),
     }
 
 # Bind extensions to this app
@@ -279,15 +281,12 @@ def add_account():
             flash('Selected library configuration not found', 'error')
             return redirect(url_for('add_account'))
         
-        # Create account (NYT-only as of v1.0.0)
         account = Account(
             name=form.name.data,
             library_type=form.library_type.data,
             library_username=form.library_username.data,
             library_password=form.library_password.data,
-            newspaper_type='nyt',
-            username=None,
-            password=None,
+            newspaper_type=form.newspaper_type.data,
             renewal_hours=library_config.default_renewal_hours,
             renewal_interval=form.renewal_interval.data if form.renewal_interval.data else None,
             active=form.active.data
@@ -392,8 +391,6 @@ def manual_renewal(id):
 
 # --- Capture sessions (in-dashboard browser login) ---
 
-NYT_LOGIN_URL = 'https://myaccount.nytimes.com/auth/login'
-
 
 @app.route('/accounts/<int:id>/capture')
 def capture_view(id):
@@ -406,10 +403,12 @@ def capture_start(id):
     from capture_session import CaptureSessionManager
     account = Account.query.get_or_404(id)
     try:
-        session = CaptureSessionManager().start(account.id, NYT_LOGIN_URL)
+        session = CaptureSessionManager().start(account.id,
+                                                account.paper.login_url)
     except RuntimeError as e:
         return jsonify(error=str(e)), 409
-    return jsonify(token=session.token, ws_port=session.ws_port)
+    return jsonify(token=session.token, ws_port=session.ws_port,
+                   ws_path=os.environ.get('NOVNC_WS_PATH', ''))
 
 
 @app.route('/accounts/<int:id>/capture/<token>/finish', methods=['POST'])
@@ -424,7 +423,10 @@ def capture_finish(id, token):
         account = Account.query.get(id)
         if account is not None:
             account.profile_captured_at = utcnow()
+            # Renew (or confirm the pass) right away with the new login.
+            account.next_renewal = utcnow() + timedelta(minutes=1)
             db.session.commit()
+            schedule_account_renewal(account)
     return jsonify(ok=True, saved=save)
 
 
@@ -447,11 +449,12 @@ def add_library():
         library = LibraryConfig(
             name=form.name.data,
             type=form.type.data,
-            nyt_url=form.nyt_url.data,
             homepage=form.homepage.data,
             default_renewal_hours=form.default_renewal_hours.data,
             active=form.active.data,
         )
+        library.set_pass_urls({p: getattr(form, f'url_{p}').data
+                               for p in PAPERS})
         db.session.add(library)
         db.session.commit()
         flash('Library added successfully!', 'success')
@@ -468,10 +471,10 @@ def edit_library(id):
         form = LibraryForm(data={
             'name': library.name,
             'type': library.type,
-            'nyt_url': library.nyt_url or '',
             'homepage': library.homepage,
             'default_renewal_hours': library.default_renewal_hours,
             'active': library.active,
+            **{f'url_{p}': library.pass_url(p) or '' for p in PAPERS},
         })
     else:
         form = LibraryForm()
@@ -479,7 +482,8 @@ def edit_library(id):
     if form.validate_on_submit():
         library.name = form.name.data
         library.type = form.type.data
-        library.nyt_url = form.nyt_url.data
+        library.set_pass_urls({p: getattr(form, f'url_{p}').data
+                               for p in PAPERS})
         library.homepage = form.homepage.data
         library.default_renewal_hours = form.default_renewal_hours.data
         library.active = form.active.data
@@ -723,6 +727,19 @@ def init_db():
                 logger.error(f"renewal_log.expiration migration failed: {e}")
                 db.session.rollback()
 
+        # Redeem link per paper (newspaparr-ng)
+        try:
+            db.session.execute(db.text("SELECT pass_urls FROM library_config LIMIT 1"))
+        except Exception:
+            db.session.rollback()
+            try:
+                logger.info("Adding pass_urls column to library_config table")
+                db.session.execute(db.text("ALTER TABLE library_config ADD COLUMN pass_urls TEXT"))
+                db.session.commit()
+            except Exception as e:
+                logger.error(f"library_config.pass_urls migration failed: {e}")
+                db.session.rollback()
+
         # Now create/update all tables
         db.create_all()
 
@@ -743,7 +760,7 @@ def create_app():
         # Bind the scheduler module to this app + the renewal callback.
         # Done after init_db() so the model layer is ready, before any
         # schedule_account_renewal() call.
-        _scheduler_mod.init(app, execute_renewal)
+        _scheduler_mod.init(app, execute_renewal, execute_keepalive)
 
         with app.app_context():
             try:

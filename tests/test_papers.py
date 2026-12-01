@@ -1,0 +1,152 @@
+"""Reading renewal pages (made-up pages only), scheduling by outcome,
+the account/library forms, and the profile lock."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from papers import PAPERS
+from renewer import RenewalResult, State, classify
+
+NYT, WSJ = PAPERS["nyt"], PAPERS["wsj"]
+
+
+def page(url, text="", buttons=(), password=False, filled=False,
+         clicked=False):
+    return {"url": url, "title": "t", "text": text, "buttons": list(buttons),
+            "password": password, "filled": filled, "clicked": clicked}
+
+
+# ---------- classify ----------
+
+def test_library_sign_in_page():
+    p = page("https://ezproxy.sfpl.org/login?url=x", "Library card",
+             ["Log in"], password=True)
+    assert classify(NYT, p) == ("library_login", "ezproxy.sfpl.org")
+
+
+def test_library_form_sent_waits_instead_of_refilling():
+    p = page("https://ezproxy.sfpl.org/login", password=True, filled=True)
+    assert classify(NYT, p) == ("wait", None)
+
+
+def test_nyt_renewed_by_address_and_by_wording():
+    assert classify(NYT, page(
+        "https://www.nytimes.com/subscription/purchase-confirmation"))[0] \
+        == "renewed"
+    assert classify(NYT, page(
+        "https://www.nytimes.com/activate-access/x",
+        "Your pass is active and will expire on December 4, 2026"))[0] \
+        == "renewed"
+
+
+def test_nyt_login_page_means_log_in_again():
+    p = page("https://myaccount.nytimes.com/auth/login?redirect=x",
+             "Log in or create an account", password=True)
+    assert classify(NYT, p)[0] == "login"
+
+
+def test_password_field_on_paper_means_log_in_again():
+    p = page("https://www.wsj.com/something", "Sign in", password=True)
+    assert classify(WSJ, p)[0] == "login"
+
+
+def test_wsj_still_active_page_seen_2026_12_01():
+    p = page("https://partner.wsj.com/p/1148200010/welcome-back",
+             "Welcome Back, J Looks like you already have a subscription...",
+             ["OK, LET'S GO"])
+    assert classify(WSJ, p)[0] == "active"
+
+
+def test_wsj_redeem_button_then_success():
+    p = page("https://partner.wsj.com/p/1148200010/enter-redemption-code/X",
+             "Enter your code", ["Redeem"])
+    assert classify(WSJ, p) == ("button", "Redeem")
+    assert classify(WSJ, {**p, "clicked": True}) == ("wait", None)
+    assert classify(WSJ, page("https://partner.wsj.com/p/1/done",
+                              "Redemption successful!"))[0] == "renewed"
+
+
+def test_success_wording_on_the_library_site_does_not_count():
+    p = page("https://sfpl.org/help", "Redemption successful means ...")
+    assert classify(WSJ, p) == ("wait", None)
+
+
+def test_unrelated_buttons_are_left_alone():
+    p = page("https://www.nytimes.com/", "Today's paper", ["Subscribe"])
+    assert classify(NYT, p) == ("wait", None)
+
+
+# ---------- scheduling ----------
+
+def _result(state, expiration=None):
+    return RenewalResult(state, "m", expiration, None, 0)
+
+
+def test_next_run_by_outcome():
+    from helpers import BUSY_RETRY, FAILED_RETRY, STILL_ACTIVE_RECHECK, next_run
+    now = datetime(2026, 12, 1, 12, 0)
+    acct = SimpleNamespace(effective_renewal_interval=72)
+    end = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    assert next_run(_result(State.RENEWED, end), acct, now) == \
+        end.replace(tzinfo=None) + timedelta(minutes=1)
+    assert next_run(_result(State.RENEWED), acct, now) == now + timedelta(hours=72)
+    assert next_run(_result(State.ACTIVE), acct, now) == now + STILL_ACTIVE_RECHECK
+    assert next_run(_result(State.BUSY), acct, now) == now + BUSY_RETRY
+    assert next_run(_result(State.SESSION_EXPIRED), acct, now) == now + FAILED_RETRY
+    # An end date already in the past is ignored.
+    past = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    assert next_run(_result(State.ACTIVE, past), acct, now) == \
+        now + STILL_ACTIVE_RECHECK
+
+
+# ---------- forms (also covers the upstream "Add account" crash) ----------
+
+def test_add_library_and_wsj_account(app_client, monkeypatch):
+    app_mod, client = app_client
+    monkeypatch.setattr(app_mod, "schedule_account_renewal", lambda a: None)
+    r = client.post("/libraries/add", data={
+        "name": "SFPL", "type": "custom", "homepage": "",
+        "default_renewal_hours": 72, "active": "y",
+        "url_nyt": "https://ezproxy.sfpl.org/login/nyt",
+        "url_wsj": "https://ezproxy.sfpl.org/login?url=https://partner.wsj.com/x",
+    })
+    assert r.status_code == 302
+    r = client.post("/accounts/add", data={
+        "name": "Test", "newspaper_type": "wsj", "library_type": "custom",
+        "library_username": "123", "library_password": "4567",
+        "active": "y",
+    })
+    assert r.status_code == 302, r.get_data(as_text=True)[:500]
+    with app_mod.app.app_context():
+        lib = app_mod.LibraryConfig.query.filter_by(name="SFPL").one()
+        acct = app_mod.Account.query.filter_by(name="Test").one()
+        assert lib.pass_url("wsj").startswith("https://ezproxy.sfpl.org/")
+        assert acct.newspaper_type == "wsj"
+        assert acct.display_name == "Test (WSJ)"
+
+
+def test_old_nyt_url_still_read():
+    from models import LibraryConfig
+    lib = LibraryConfig(name="x", type="x", nyt_url="https://old/nyt")
+    assert lib.pass_url("nyt") == "https://old/nyt"
+    assert lib.pass_url("wsj") is None
+    lib.set_pass_urls({"nyt": " https://new/nyt ", "wsj": ""})
+    assert lib.pass_url("nyt") == "https://new/nyt"
+    assert lib.pass_url("wsj") is None
+
+
+# ---------- profile lock ----------
+
+def test_profile_lock_keeps_runs_apart(tmp_path, monkeypatch):
+    import browser
+    import capture_session
+    monkeypatch.setattr(capture_session, "PROFILES_DIR", str(tmp_path))
+    with browser.profile_lock(7):
+        with pytest.raises(browser.Busy):
+            with browser.profile_lock(7):
+                pass
+        with browser.profile_lock(8):  # other accounts are free
+            pass
+    with browser.profile_lock(7):  # released after use
+        pass

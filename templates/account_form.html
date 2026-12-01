@@ -18,6 +18,15 @@
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">A short label so you can tell accounts apart.</p>
                         {% if form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.name.errors[0] }}</p>{% endif %}
                     </div>
+                    {% if form.newspaper_type %}
+                    <div>
+                        {{ form.newspaper_type.label(class="label") }}
+                        {{ form.newspaper_type(class="input") }}
+                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">One account per person per paper.</p>
+                    </div>
+                    {% elif account %}
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Newspaper: {{ account.paper.name if account.paper else account.newspaper_type }}</p>
+                    {% endif %}
                 </div>
             </div>
 
@@ -71,8 +80,8 @@
             </div>
 
             <div class="border-t border-gray-200 dark:border-gray-700 pt-6 bg-blue-50 dark:bg-blue-900/20 -mx-6 -mb-6 px-6 py-5 rounded-b-lg">
-                <h3 class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-1">Capture a NYT session next</h3>
-                <p class="text-xs text-blue-800 dark:text-blue-300">After saving, click the {{ icon('key') }} icon on the account list to log into NYT inside an embedded browser. The captured cookies are what authenticate every renewal — no NYT password is stored here.</p>
+                <h3 class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-1">Log in to the paper next</h3>
+                <p class="text-xs text-blue-800 dark:text-blue-300">After saving, click the {{ icon('key') }} icon on the account list to log in to the paper inside an embedded browser. Renewals reuse that browser's saved login — no paper password is stored here.</p>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-2">

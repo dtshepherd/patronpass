@@ -8,13 +8,13 @@
     <div class="flex gap-3">
         {{ icon('info', cls='w-4 h-4 text-brand-600 mt-0.5') }}
         <div class="text-sm">
-            <p class="font-medium mb-1">{{ account.name }} (NYT)</p>
+            <p class="font-medium mb-1">{{ account.display_name }}</p>
             <ol class="list-decimal pl-4 space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Click <strong>Start session</strong>. A live Chrome appears.</li>
-                <li>Log into NYT with your usual credentials.</li>
+                <li>Log in to {{ account.paper.short }} with your usual credentials.</li>
                 <li>Land on your account home, then click <strong>Save &amp; close</strong>.</li>
             </ol>
-            <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">Sessions typically last ~30 days. Re-capture when renewals start failing.</p>
+            <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">A daily visit keeps the login fresh. If the paper ever logs you out, you'll get an alert; log in here again.</p>
         </div>
     </div>
 </div>
@@ -60,12 +60,17 @@ async function start() {
     const data = await r.json();
     token = data.token;
     const wsHost = location.hostname;
-    frame.src = `/static/novnc/vnc_lite.html?host=${wsHost}&port=${data.ws_port}&path=&autoconnect=1&scale=true`;
+    // Behind a proxy (one web address), the viewer connects through this
+    // page's own address at ws_path; otherwise straight to ws_port.
+    const where = data.ws_path
+      ? `path=${encodeURIComponent(data.ws_path)}`
+      : `port=${data.ws_port}&path=`;
+    frame.src = `/static/novnc/vnc_lite.html?host=${wsHost}&${where}&autoconnect=1&scale=true`;
     viewer.style.display = '';
     startBtn.style.display = 'none';
     finishBtn.style.display = '';
     cancelBtn.style.display = '';
-    setStatus('Session active — log into NYT, then click Save & close.');
+    setStatus('Session active — log in to {{ account.paper.short }}, then click Save & close.');
 }
 
 async function stop(save) {

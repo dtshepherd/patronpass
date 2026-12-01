@@ -47,10 +47,12 @@
             </div>
 
             <div class="absolute bottom-0 left-0 right-0 p-3 border-t border-gray-200 dark:border-gray-700">
-                <a href="https://www.nytimes.com" target="_blank" rel="noopener" class="nav-link">
+                {% for p in papers %}
+                <a href="{{ p.home_url }}" target="_blank" rel="noopener" class="nav-link">
                     {{ icon('newspaper') }}
-                    Open NYT {{ icon('external', cls='w-3 h-3 ml-auto opacity-50') }}
+                    Open {{ p.short }} {{ icon('external', cls='w-3 h-3 ml-auto opacity-50') }}
                 </a>
+                {% endfor %}
             </div>
         </nav>
 

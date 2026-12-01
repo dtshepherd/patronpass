@@ -17,6 +17,7 @@ fail silently:
 """
 
 import atexit
+import fcntl
 import logging
 import os
 import secrets
@@ -45,9 +46,9 @@ def _find_chrome_binary() -> str:
     override = os.environ.get('CHROME_BINARY')
     if override and os.path.isfile(override):
         return override
-    for path in ['/usr/bin/chromium', '/usr/bin/chromium-browser',
-                 '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
-                 '/opt/google/chrome/google-chrome']:
+    for path in ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+                 '/opt/google/chrome/google-chrome',
+                 '/usr/bin/chromium', '/usr/bin/chromium-browser']:
         if os.path.isfile(path):
             return path
     found = shutil.which('chromium') or shutil.which('google-chrome') or shutil.which('chrome')
@@ -60,6 +61,33 @@ def profile_dir_for(account_id: int) -> str:
     path = os.path.join(PROFILES_DIR, str(account_id))
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def lock_profile(account_id: int, wait: float = 0):
+    """Take the account's profile lock, so a login, a renewal and a
+    keep-alive visit never use the same profile at once. Returns the
+    open lock file (pass it to unlock_profile). Raises BlockingIOError
+    if the profile is still busy after `wait` seconds."""
+    f = open(os.path.join(PROFILES_DIR, f"{account_id}.lock"), "w")
+    deadline = time.time() + wait
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except BlockingIOError:
+            if time.time() >= deadline:
+                f.close()
+                raise
+            time.sleep(1)
+
+
+def unlock_profile(f) -> None:
+    if f is None:
+        return
+    try:
+        fcntl.flock(f, fcntl.LOCK_UN)
+    finally:
+        f.close()
 
 
 def profile_exists(account_id: int) -> bool:
@@ -167,8 +195,14 @@ class CaptureSession:
         self.ws: Optional[subprocess.Popen] = None
         self.state = 'pending'
         self.created_at = time.time()
+        self.lock = None
 
     def start(self):
+        try:
+            self.lock = lock_profile(self.account_id, wait=5)
+        except BlockingIOError:
+            raise RuntimeError("A renewal is using this account's browser "
+                               "right now. Try again in a minute.")
         env = os.environ.copy()
         env['DISPLAY'] = f':{self.display}'
 
@@ -246,6 +280,8 @@ class CaptureSession:
                 self.xvfb.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 self.xvfb.kill()
+        unlock_profile(self.lock)
+        self.lock = None
         self.state = 'stopped'
 
 
