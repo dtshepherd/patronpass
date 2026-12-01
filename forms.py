@@ -4,6 +4,7 @@ from wtforms import (BooleanField, IntegerField, PasswordField, SelectField,
                      StringField)
 from wtforms.validators import DataRequired, NumberRange
 
+from libraries import choices as library_choices
 from papers import PAPERS, choices as paper_choices
 
 
@@ -36,12 +37,13 @@ class EditAccountForm(FlaskForm):
 
 class LibraryForm(FlaskForm):
     """Library configuration: a redeem link per paper (fields url_<paper>,
-    added below) and a couple of defaults."""
+    added below) and a couple of defaults.
+
+    `preset` only pre-fills the form (in the browser) when adding a
+    library; every field stays editable."""
+    preset = SelectField('Start from', choices=library_choices(),
+                         default='custom', validate_choice=False)
     name = StringField('Library Name', validators=[DataRequired()])
-    type = SelectField('Library Type', choices=[
-        ('generic_oclc', 'OCLC Library'),
-        ('custom', 'Custom Library'),
-    ])
     homepage = StringField(
         'Library Homepage (optional)',
         description='Main library website URL for linking',

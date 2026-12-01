@@ -5,7 +5,9 @@ Provides web UI for configuration, monitoring, and management
 
 import logging
 import os
+import re
 import secrets
+from dataclasses import asdict
 from datetime import datetime, timedelta
 
 import pytz
@@ -16,6 +18,7 @@ from extensions import db, migrate
 from forms import AccountForm, EditAccountForm, LibraryForm
 from helpers import execute_keepalive, execute_renewal, utcnow
 from icons import icon
+from libraries import KNOWN_LIBRARIES
 from models import Account, LibraryConfig, RenewalLog
 from papers import PAPERS
 from paths import DATA_DIR, DEFAULT_DB_URL, LOGS_DIR
@@ -77,15 +80,6 @@ def from_json_filter(value):
         return json.loads(value) if value else {}
     except:
         return {}
-
-@app.template_filter('library_type_display')
-def library_type_display_filter(value):
-    """Convert library type codes to user-friendly display names"""
-    type_mapping = {
-        'generic_oclc': 'OCLC Library',
-        'custom': 'Custom Library'
-    }
-    return type_mapping.get(value, value.replace('_', ' ').title())
 
 # Add datetime context for templates. Templates use `now_utc()` instead of
 # `datetime.utcnow()` because the latter is deprecated in 3.12+.
@@ -440,6 +434,20 @@ def libraries():
         counts[a.library_type] = counts.get(a.library_type, 0) + 1
     return render_template('libraries.html', configs=configs, accounts=counts)
 
+def _new_library_key(preset: str, name: str) -> str:
+    """A key no other library uses. Accounts point at a library by
+    this key, so it never changes after the library is created."""
+    if preset in KNOWN_LIBRARIES:
+        base = preset
+    else:
+        base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') or 'library'
+    taken = {t for (t,) in db.session.query(LibraryConfig.type)}
+    key, n = base, 2
+    while key in taken:
+        key, n = f'{base}-{n}', n + 1
+    return key
+
+
 @app.route('/libraries/add', methods=['GET', 'POST'])
 def add_library():
     """Add new library configuration"""
@@ -448,7 +456,7 @@ def add_library():
     if form.validate_on_submit():
         library = LibraryConfig(
             name=form.name.data,
-            type=form.type.data,
+            type=_new_library_key(form.preset.data, form.name.data),
             homepage=form.homepage.data,
             default_renewal_hours=form.default_renewal_hours.data,
             active=form.active.data,
@@ -460,7 +468,9 @@ def add_library():
         flash('Library added successfully!', 'success')
         return redirect(url_for('libraries'))
 
-    return render_template('library_form.html', form=form, title='Add Library')
+    return render_template('library_form.html', form=form, title='Add Library',
+                           known_libraries=[asdict(lib) for lib
+                                            in KNOWN_LIBRARIES.values()])
 
 @app.route('/libraries/<int:id>/edit', methods=['GET', 'POST'])
 def edit_library(id):
@@ -470,7 +480,6 @@ def edit_library(id):
     if request.method == 'GET':
         form = LibraryForm(data={
             'name': library.name,
-            'type': library.type,
             'homepage': library.homepage,
             'default_renewal_hours': library.default_renewal_hours,
             'active': library.active,
@@ -481,7 +490,6 @@ def edit_library(id):
 
     if form.validate_on_submit():
         library.name = form.name.data
-        library.type = form.type.data
         library.set_pass_urls({p: getattr(form, f'url_{p}').data
                                for p in PAPERS})
         library.homepage = form.homepage.data

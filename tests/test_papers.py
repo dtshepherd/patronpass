@@ -106,14 +106,14 @@ def test_add_library_and_wsj_account(app_client, monkeypatch):
     app_mod, client = app_client
     monkeypatch.setattr(app_mod, "schedule_account_renewal", lambda a: None)
     r = client.post("/libraries/add", data={
-        "name": "SFPL", "type": "custom", "homepage": "",
+        "name": "SFPL", "preset": "custom", "homepage": "",
         "default_renewal_hours": 72, "active": "y",
         "url_nyt": "https://ezproxy.sfpl.org/login/nyt",
         "url_wsj": "https://ezproxy.sfpl.org/login?url=https://partner.wsj.com/x",
     })
     assert r.status_code == 302
     r = client.post("/accounts/add", data={
-        "name": "Test", "newspaper_type": "wsj", "library_type": "custom",
+        "name": "Test", "newspaper_type": "wsj", "library_type": "sfpl",
         "library_username": "123", "library_password": "4567",
         "active": "y",
     })
@@ -124,6 +124,34 @@ def test_add_library_and_wsj_account(app_client, monkeypatch):
         assert lib.pass_url("wsj").startswith("https://ezproxy.sfpl.org/")
         assert acct.newspaper_type == "wsj"
         assert acct.display_name == "Test (WSJ)"
+
+
+def test_each_library_gets_its_own_key(app_client):
+    """Accounts find their library by key, so two libraries (from the
+    same preset, or custom ones) must never share one."""
+    app_mod, client = app_client
+    with app_mod.app.app_context():
+        before = {lib.type for lib in app_mod.LibraryConfig.query.all()}
+    for preset, name in (("sfpl", "SFPL"), ("sfpl", "SFPL again"),
+                         ("custom", "My Library"), ("custom", "My Library")):
+        r = client.post("/libraries/add", data={
+            "preset": preset, "name": name, "default_renewal_hours": 72,
+            "url_nyt": "https://example.org/nyt"})
+        assert r.status_code == 302
+    with app_mod.app.app_context():
+        keys = [lib.type for lib in app_mod.LibraryConfig.query.all()
+                if lib.type not in before]
+    assert len(keys) == len(set(keys)) == 4
+    assert {k.split("-")[0] for k in keys if "my" not in k} == {"sfpl"}
+    assert "my-library" in keys or "my-library-2" in keys
+
+
+def test_add_library_page_lists_known_libraries(app_client):
+    _, client = app_client
+    html = client.get("/libraries/add").get_data(as_text=True)
+    assert "San Francisco Public Library" in html
+    assert "ezproxy.sfpl.org/login/nyt" in html
+    assert "Custom library" in html
 
 
 def test_old_nyt_url_still_read():
