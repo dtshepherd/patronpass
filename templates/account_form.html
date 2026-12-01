@@ -8,6 +8,7 @@
     <div class="card p-6">
         <form method="POST" class="space-y-6">
             {{ form.hidden_tag() }}
+            {% include '_form_errors.html' %}
 
             <div>
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-4">Identity</h3>
@@ -70,6 +71,7 @@
                     <div>
                         {{ form.renewal_interval.label(class="label") }}
                         {{ form.renewal_interval(class="input", placeholder="Inherits from library default") }}
+                        {% if form.renewal_interval.errors %}<p class="mt-1 text-xs text-red-600">{{ form.renewal_interval.errors[0] }}</p>{% endif %}
                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Override how often this account renews. Blank = use library default.</p>
                     </div>
                     <label class="flex items-center gap-3">

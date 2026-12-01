@@ -1,0 +1,11 @@
+{# Every error on the form, so a rejected form never looks like "nothing happened". #}
+{% if form.errors %}
+<div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300">
+    <p class="font-medium">Please fix the following:</p>
+    <ul class="mt-1 list-disc pl-5">
+    {% for name, errors in form.errors.items() %}
+        {% for e in errors %}<li>{{ form[name].label.text if name in form else 'Form' }}: {{ e }}</li>{% endfor %}
+    {% endfor %}
+    </ul>
+</div>
+{% endif %}

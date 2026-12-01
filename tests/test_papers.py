@@ -115,7 +115,8 @@ def test_add_library_and_wsj_account(app_client, monkeypatch):
     r = client.post("/accounts/add", data={
         "name": "Test", "newspaper_type": "wsj", "library_type": "sfpl",
         "library_username": "123", "library_password": "4567",
-        "active": "y",
+        # A browser sends the optional override even when it's blank.
+        "renewal_interval": "", "active": "y",
     })
     assert r.status_code == 302, r.get_data(as_text=True)[:500]
     with app_mod.app.app_context():
@@ -124,6 +125,18 @@ def test_add_library_and_wsj_account(app_client, monkeypatch):
         assert lib.pass_url("wsj").startswith("https://ezproxy.sfpl.org/")
         assert acct.newspaper_type == "wsj"
         assert acct.display_name == "Test (WSJ)"
+
+
+def test_rejected_form_says_why(app_client):
+    _, client = app_client
+    r = client.post("/accounts/add", data={
+        "name": "X", "newspaper_type": "nyt", "library_type": "sfpl",
+        "library_username": "1", "library_password": "2",
+        "renewal_interval": "abc"})
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    assert "Please fix the following" in html
+    assert "Renewal Interval Override" in html
 
 
 def test_each_library_gets_its_own_key(app_client):

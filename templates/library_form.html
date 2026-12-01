@@ -8,6 +8,7 @@
     <div class="card p-6">
         <form method="POST" class="space-y-6">
             {{ form.hidden_tag() }}
+            {% include '_form_errors.html' %}
 
             <div>
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-4">Library</h3>
