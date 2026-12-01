@@ -117,7 +117,7 @@ def materialize_runtime_profile(account_id: int) -> str:
     src = profile_dir_for(account_id)
     if not os.path.isdir(os.path.join(src, 'Default')):
         return src  # nothing captured; let caller fall through
-    dst = tempfile.mkdtemp(prefix=f'newspaparr-runtime-{account_id}-', dir=PROFILES_DIR)
+    dst = tempfile.mkdtemp(prefix=f'patronpass-runtime-{account_id}-', dir=PROFILES_DIR)
 
     # Skip Chrome's runtime-only artifacts: Unix sockets (Singleton*), lock
     # files, and crashed-session leftovers. Sockets in particular fail
@@ -141,7 +141,7 @@ def discard_runtime_profile(path: str) -> None:
     """Remove a temp profile created by materialize_runtime_profile."""
     if not path:
         return
-    if not os.path.basename(path).startswith('newspaparr-runtime-'):
+    if not os.path.basename(path).startswith('patronpass-runtime-'):
         # Don't accidentally delete the golden profile if caller passed it
         return
     shutil.rmtree(path, ignore_errors=True)

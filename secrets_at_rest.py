@@ -1,6 +1,6 @@
 """Symmetric at-rest encryption for sensitive Account columns.
 
-Library card credentials are stored in `data/newspaparr.db`. For a
+Library card credentials are stored in `data/patronpass.db`. For a
 self-hosted single-user app that's "fine" until someone rsyncs the data
 directory to an unencrypted backup, hands it to a teammate, etc. So we
 encrypt with Fernet (AES-128-CBC + HMAC-SHA256) keyed off the app's
@@ -29,6 +29,8 @@ from sqlalchemy import String, TypeDecorator
 
 logger = logging.getLogger(__name__)
 
+# Kept from when the app was called newspaparr: changing it would make
+# every stored PIN and paper password unreadable.
 _SALT = b'newspaparr-account-creds-v1'
 _ITERATIONS = 200_000
 

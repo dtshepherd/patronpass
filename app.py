@@ -1,5 +1,5 @@
 """
-Flask web application for newspaparr-ng: library-pass renewals for redeem-code newspapers
+Flask web application for PatronPass: library-pass renewals for redeem-code newspapers
 Provides web UI for configuration, monitoring, and management
 """
 
@@ -157,7 +157,7 @@ if not logging.getLogger().handlers:
         handlers=[
             logging.StreamHandler(),
             logging.handlers.RotatingFileHandler(
-                os.path.join(LOGS_DIR, 'newspaparr.log'),
+                os.path.join(LOGS_DIR, 'patronpass.log'),
                 maxBytes=10 * 1024 * 1024,
                 backupCount=5,
             ),
@@ -768,7 +768,7 @@ def init_db():
                 logger.error(f"renewal_log.expiration migration failed: {e}")
                 db.session.rollback()
 
-        # Redeem link per paper (newspaparr-ng)
+        # Redeem link per paper
         try:
             db.session.execute(db.text("SELECT pass_urls FROM library_config LIMIT 1"))
         except Exception:
@@ -781,7 +781,7 @@ def init_db():
                 logger.error(f"library_config.pass_urls migration failed: {e}")
                 db.session.rollback()
 
-        # Paper login, so renewals can sign in by themselves (newspaparr-ng)
+        # Paper login, so renewals can sign in by themselves
         for column in ('paper_email', 'paper_password'):
             try:
                 db.session.execute(db.text(f"SELECT {column} FROM account LIMIT 1"))

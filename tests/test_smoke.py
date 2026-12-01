@@ -49,3 +49,18 @@ def test_renewer_state_enum_complete():
     actual = {s.name for s in State}
     missing = expected - actual
     assert not missing, f"renewer.State is missing: {missing}"
+
+
+def test_old_database_is_adopted(tmp_path, monkeypatch):
+    """An install from when the app was newspaparr-ng keeps its data."""
+    import paths
+    monkeypatch.setattr(paths, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(paths, "DB_PATH", str(tmp_path / "patronpass.db"))
+    (tmp_path / "newspaparr.db").write_text("old data")
+    paths.adopt_old_database()
+    assert (tmp_path / "patronpass.db").read_text() == "old data"
+    assert not (tmp_path / "newspaparr.db").exists()
+    # Never overwrites a database that's already there.
+    (tmp_path / "newspaparr.db").write_text("older")
+    paths.adopt_old_database()
+    assert (tmp_path / "patronpass.db").read_text() == "old data"

@@ -58,7 +58,7 @@ def notify_renewal_failed(account_name: str, message: str, attempts: int = 1) ->
     """Fire-and-forget: a renewal just failed."""
     suffix = f" ({attempts} attempts)" if attempts > 1 else ""
     notify(
-        title=f"Newspaparr: {account_name} renewal failed{suffix}",
+        title=f"PatronPass: {account_name} renewal failed{suffix}",
         body=message,
     )
 
@@ -66,7 +66,7 @@ def notify_renewal_failed(account_name: str, message: str, attempts: int = 1) ->
 def notify_renewal_recovered(account_name: str) -> None:
     """A renewal just succeeded after one or more failures."""
     notify(
-        title=f"Newspaparr: {account_name} renewals recovered",
+        title=f"PatronPass: {account_name} renewals recovered",
         body=f"Renewal succeeded after a previous failure.",
     )
 

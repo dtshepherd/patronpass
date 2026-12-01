@@ -41,7 +41,7 @@ The one-time NYT capture opens an embedded Chrome that streams to your dashboard
 
 - **Port 1851 in use** — change the host-side port in `docker-compose.yml` (e.g. `"8080:1851"`).
 - **Permission errors on `data/`** — match `PUID` / `PGID` in compose to the owner of the bind-mounted directory.
-- **Container restart loop** — `docker compose logs --tail=100 newspaparr` to see why. The most common causes are a malformed `APPRISE_URLS` value or a corrupted SQLite file (rare; restore from a backup of `data/`).
+- **Container restart loop** — `docker compose logs --tail=100 patronpass` to see why. The most common causes are a malformed `APPRISE_URLS` value or a corrupted SQLite file (rare; restore from a backup of `data/`).
 
 ## Debug logging
 
@@ -52,7 +52,7 @@ environment:
   - DEBUG_MODE=true
 ```
 
-Logs go to stdout (`docker compose logs -f newspaparr`) and to `data/logs/`.
+Logs go to stdout (`docker compose logs -f patronpass`) and to `data/logs/`.
 
 ## SECRET_KEY and at-rest encryption
 
@@ -61,7 +61,7 @@ Library-card passwords are encrypted with a Fernet key derived from `SECRET_KEY`
 ## Inspecting the database
 
 ```bash
-docker compose exec newspaparr python -c "
+docker compose exec patronpass python -c "
 from app import app
 from models import Account
 with app.app_context():
@@ -75,6 +75,6 @@ with app.app_context():
 If none of the above fixes it, open an issue at <https://github.com/Pharaoh-Labs/newspaparr/issues> with:
 
 - The Activity-row final state and message
-- Relevant lines from `docker compose logs newspaparr`
+- Relevant lines from `docker compose logs patronpass`
 - The version (visible in the dashboard footer)
 - Whether you're behind a reverse proxy

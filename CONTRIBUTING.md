@@ -1,4 +1,4 @@
-# Contributing to Newspaparr
+# Contributing to PatronPass
 
 PRs and issues welcome. This file is short on purpose — read the README for what the project does, then come back for the workflow.
 
@@ -7,7 +7,7 @@ PRs and issues welcome. This file is short on purpose — read the README for wh
 Before opening one, check if it's already filed. When you do open one, include:
 
 - The Activity-row final state from the dashboard (`RENEWED`, `LIBRARY_AUTH_FAILED`, etc.)
-- Relevant `docker compose logs newspaparr` output
+- Relevant `docker compose logs patronpass` output
 - The version (footer of the dashboard) and how you're running it (Docker, behind a reverse proxy, etc.)
 - Steps to reproduce, if applicable
 
@@ -16,8 +16,8 @@ For NYT-side flow regressions (NYT changes their HTML and the renewal stops dete
 ## Submitting code
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/newspaparr.git
-cd newspaparr
+git clone git@github.com:joyjit/patronpass.git
+cd patronpass
 git checkout -b fix/short-description
 # …make changes…
 git commit -m "fix: short description"
@@ -66,7 +66,7 @@ See the **Architecture (code map)** section of the README. The short version:
 - `scheduler.py` / `helpers.py` wrap APScheduler
 - `models.py` / `forms.py` / `extensions.py` are SQLAlchemy / WTForms
 
-newspaparr-ng drives real Chrome over the DevTools protocol (no Selenium or Playwright) for renewals and paper sign-ins. It does not solve CAPTCHAs: when a paper shows one, the person finishes in the in-dashboard browser.
+PatronPass drives real Chrome over the DevTools protocol (no Selenium or Playwright) for renewals and paper sign-ins. It does not solve CAPTCHAs: when a paper shows one, the person finishes in the in-dashboard browser.
 
 ## Style
 

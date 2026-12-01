@@ -18,7 +18,7 @@ logging.basicConfig(
         logging.StreamHandler(),
         # File handler with rotation
         logging.handlers.RotatingFileHandler(
-            os.path.join(logs_dir, 'newspaparr.log'),
+            os.path.join(logs_dir, 'patronpass.log'),
             maxBytes=10*1024*1024,  # 10MB
             backupCount=5
         )

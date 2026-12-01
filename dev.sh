@@ -21,7 +21,7 @@ if [[ -f .env.local ]]; then
     set +a
 fi
 
-export DATABASE_URL="${DATABASE_URL:-sqlite:///$(pwd)/data/newspaparr.db}"
+export DATABASE_URL="${DATABASE_URL:-sqlite:///$(pwd)/data/patronpass.db}"
 export FLASK_APP="${FLASK_APP:-wsgi:app}"
 export PYTHONUNBUFFERED=1
 

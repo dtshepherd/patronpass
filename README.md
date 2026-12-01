@@ -1,7 +1,9 @@
-# newspaparr-ng
+# PatronPass
 
-A fork of [Pharaoh-Labs/newspaparr](https://github.com/Pharaoh-Labs/newspaparr)
-(MIT). What's different:
+Keeps library newspaper passes (NYT, WSJ and other redeem-code papers)
+active by themselves. Started as a fork of
+[Pharaoh-Labs/newspaparr](https://github.com/Pharaoh-Labs/newspaparr)
+(MIT; its license and copyright are kept). What's different:
 
 - **Any redeem-code paper**, not just NYT: papers are data in
   `papers.py` (NYT and WSJ so far). One account per person per paper.
@@ -19,7 +21,8 @@ A fork of [Pharaoh-Labs/newspaparr](https://github.com/Pharaoh-Labs/newspaparr)
 - Login viewer can run behind a reverse proxy (`NOVNC_WS_PATH`).
 - Fixed: "Add account" crashed.
 
-Upstream's README follows, unchanged.
+Upstream's README follows, unchanged (it describes newspaparr, not
+PatronPass).
 
 ---
 

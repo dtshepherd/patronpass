@@ -9,7 +9,7 @@ import pytest
 @pytest.fixture(scope="session")
 def app_client():
     """Boot the Flask app once per session against an isolated temp DB."""
-    db_fd, db_path = tempfile.mkstemp(suffix=".db", prefix="newspaparr-test-")
+    db_fd, db_path = tempfile.mkstemp(suffix=".db", prefix="patronpass-test-")
     os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
     os.environ["SECRET_KEY"] = "test-key-not-for-prod"
 

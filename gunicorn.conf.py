@@ -1,5 +1,5 @@
 """
-Gunicorn configuration for Newspaparr
+Gunicorn configuration for PatronPass
 """
 import multiprocessing
 import os
@@ -27,12 +27,12 @@ loglevel = "info"
 access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s"'
 
 # Process naming
-proc_name = 'newspaparr'
+proc_name = 'patronpass'
 
 # Server mechanics
 daemon = False
 _data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
-pidfile = os.environ.get('GUNICORN_PIDFILE', os.path.join(_data_dir, 'newspaparr.pid'))
+pidfile = os.environ.get('GUNICORN_PIDFILE', os.path.join(_data_dir, 'patronpass.pid'))
 user = None
 group = None
 tmp_upload_dir = None

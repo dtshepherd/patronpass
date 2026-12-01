@@ -1,4 +1,4 @@
-/** Tailwind config for Newspaparr.
+/** Tailwind config for PatronPass.
  *  Built via the standalone CLI (no npm). See scripts/build-css.sh.
  */
 module.exports = {

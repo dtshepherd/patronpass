@@ -1,7 +1,8 @@
 services:
-  newspaparr:
-    image: ghcr.io/pharaoh-labs/newspaparr:latest
-    container_name: newspaparr
+  patronpass:
+    # Build it yourself: docker build -t patronpass .
+    image: patronpass:local
+    container_name: patronpass
     ports:
       - "1851:1851"   # Web interface
       - "6100:6100"   # noVNC bridge (used by the in-dashboard capture flow)
