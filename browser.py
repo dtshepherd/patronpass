@@ -28,7 +28,8 @@ import time
 import httpx
 import websocket
 
-from capture_session import (_find_chrome_binary, lock_profile,  # noqa: F401
+from capture_session import (_find_chrome_binary,  # noqa: F401
+                             chrome_sandbox_args, lock_profile,
                              profile_dir_for, profile_exists,
                              sanitize_profile_for_launch, unlock_profile)
 
@@ -253,8 +254,7 @@ def open_browser(account_id: int, headless: bool | None = None):
     ]
     if headless:
         args.insert(1, "--headless=new")
-    if os.geteuid() == 0:
-        args.insert(1, "--no-sandbox")
+    args[1:1] = chrome_sandbox_args()
     proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
     tab = None

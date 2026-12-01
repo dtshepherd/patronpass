@@ -35,6 +35,9 @@ RUN chmod +x /entrypoint.sh
 
 RUN mkdir -p /app/data /app/logs
 ENV HOME=/app
+# Docker blocks what Chrome's own sandbox needs; the container is the
+# sandbox instead (see capture_session.chrome_sandbox_args).
+ENV CHROME_NO_SANDBOX=1
 
 # Ports
 #   1851 — web dashboard

@@ -57,6 +57,15 @@ def _find_chrome_binary() -> str:
     raise FileNotFoundError("No Chrome/Chromium binary found")
 
 
+def chrome_sandbox_args() -> list:
+    """Chrome's own sandbox needs Linux namespaces, which Docker blocks by
+    default for a normal user (and which root can't use either). Then the
+    container is the wall instead: CHROME_NO_SANDBOX=1 (set in the image)
+    turns Chrome's sandbox off."""
+    off = os.environ.get('CHROME_NO_SANDBOX', '').lower() in ('1', 'true')
+    return ['--no-sandbox'] if off or os.geteuid() == 0 else []
+
+
 def profile_dir_for(account_id: int) -> str:
     path = os.path.join(PROFILES_DIR, str(account_id))
     os.makedirs(path, exist_ok=True)
@@ -217,7 +226,7 @@ class CaptureSession:
         # detectable consistency mismatch) and we do NOT pass
         # --disable-blink-features=AutomationControlled (its presence is itself
         # a bot signal; without selenium/chromedriver navigator.webdriver is
-        # already false). --no-sandbox is required when running as root.
+        # already false). See chrome_sandbox_args for --no-sandbox.
         chrome_args = [
             chrome_bin,
             f'--user-data-dir={self.profile_dir}',
@@ -226,8 +235,7 @@ class CaptureSession:
             '--no-first-run',
             self.start_url,
         ]
-        if os.geteuid() == 0:
-            chrome_args.insert(2, '--no-sandbox')
+        chrome_args[2:2] = chrome_sandbox_args()
         self.chrome = subprocess.Popen(
             chrome_args, env=env,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
