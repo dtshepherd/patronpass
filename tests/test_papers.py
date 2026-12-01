@@ -232,3 +232,29 @@ def test_paper_login_saved_kept_and_forgotten(app_client, monkeypatch):
         **base, "paper_email": "new@example.com",
         "forget_paper_login": "y"})
     assert saved()[1:3] == (None, None)
+
+
+def test_new_account_renews_soon_and_edit_keeps_schedule(app_client,
+                                                         monkeypatch):
+    from datetime import datetime, timedelta
+    app_mod, client = app_client
+    monkeypatch.setattr(app_mod, "schedule_account_renewal", lambda a: None)
+    monkeypatch.setattr(app_mod, "cancel_account_renewal", lambda i: None)
+    client.post("/libraries/add", data={
+        "preset": "custom", "name": "Sched Lib", "active": "y",
+        "default_renewal_hours": 72, "url_nyt": "https://x/nyt"})
+    with app_mod.app.app_context():
+        key = app_mod.LibraryConfig.query.filter_by(name="Sched Lib").one().type
+    form = {"name": "Soon", "library_type": key, "library_username": "1",
+            "library_password": "2", "renewal_interval": "", "active": "y"}
+    client.post("/accounts/add", data={**form, "newspaper_type": "nyt"})
+    with app_mod.app.app_context():
+        a = app_mod.Account.query.filter_by(name="Soon").one()
+        assert a.next_renewal - app_mod.utcnow() < timedelta(minutes=2)
+        pass_end = datetime(2030, 1, 1, 9, 0)
+        a.next_renewal = pass_end  # as if a renewal read the pass's end
+        app_mod.db.session.commit()
+        acct_id = a.id
+    client.post(f"/accounts/{acct_id}/edit", data={**form, "name": "Soon2"})
+    with app_mod.app.app_context():
+        assert app_mod.Account.query.get(acct_id).next_renewal == pass_end

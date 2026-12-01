@@ -288,8 +288,10 @@ def add_account():
             active=form.active.data
         )
         
-        account.next_renewal = utcnow() + timedelta(hours=account.effective_renewal_interval)
-        
+        # First renewal right away: the pass may already have run out. If
+        # it's still running, the renewal says so and picks the next time.
+        account.next_renewal = utcnow() + timedelta(minutes=1)
+
         db.session.add(account)
         db.session.commit()
         
@@ -348,9 +350,11 @@ def edit_account(id):
         account.renewal_interval = form.renewal_interval.data if form.renewal_interval.data else None
         account.active = form.active.data
         
-        # Update next renewal time since renewal hours may have changed
-        account.next_renewal = utcnow() + timedelta(hours=account.effective_renewal_interval)
-        
+        # Keep the schedule: it usually comes from the pass's real end
+        # date. Only an account with none gets a renewal right away.
+        if account.next_renewal is None:
+            account.next_renewal = utcnow() + timedelta(minutes=1)
+
         db.session.commit()
 
         cancel_account_renewal(id)

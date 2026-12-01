@@ -118,3 +118,18 @@ def test_verify_unknown_keeps_page_result():
     prov = _page_said(State.RENEWED)
     with patch("renewer.nyt_pass_status", return_value=("unknown", None)):
         assert _verify_nyt(COOKIES, prov, started=_now()) is prov
+
+
+def test_precheck_stops_when_pass_still_running():
+    from renewer import _precheck_nyt
+    end = _now() + timedelta(days=2)
+    with patch("renewer.nyt_pass_status", return_value=("active", end)):
+        r = _precheck_nyt(COOKIES, started=_now())
+    assert r.state == State.ACTIVE and r.expiration == end
+
+
+def test_precheck_goes_ahead_otherwise():
+    from renewer import _precheck_nyt
+    for status in ("no_pass", "logged_out", "unknown"):
+        with patch("renewer.nyt_pass_status", return_value=(status, None)):
+            assert _precheck_nyt(COOKIES, started=_now()) is None

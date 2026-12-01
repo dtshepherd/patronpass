@@ -193,6 +193,12 @@ def renew(*, paper: Paper, library_url: str, library_user: str,
     try:
         with browser.profile_lock(account_id, wait=30), \
                 browser.open_browser(account_id) as tab:
+            # Ask the paper first: if the pass is still running, there's
+            # nothing to redeem and no need to click through its pages.
+            precheck = PRECHECKS.get(paper.verify or "")
+            early = precheck(tab.cookies(), started=started) if precheck else None
+            if early is not None:
+                return early
             result = _drive(tab, paper, library_url, library_user,
                             library_pass, timeout, started,
                             (paper_email, paper_password) if can_sign_in
@@ -423,6 +429,22 @@ def _verify_nyt(cookies: list[dict], result: RenewalResult, *,
 
 
 VERIFIERS = {"nyt": _verify_nyt}
+
+
+def _precheck_nyt(cookies: list[dict], *, started: datetime
+                  ) -> Optional[RenewalResult]:
+    """Before redeeming: if NYT's account data shows a pass running into
+    the future, report it and stop. None means go ahead and redeem."""
+    status, end = nyt_pass_status(cookies, retries=())
+    if status != "active":
+        return None
+    return _result(State.ACTIVE,
+                   f"NYT pass is still active (until {end:%b %d %H:%M} UTC);"
+                   " nothing to redeem", expiration=end, started=started)
+
+
+# Checks run before opening the library link; see _precheck_nyt.
+PRECHECKS = {"nyt": _precheck_nyt}
 
 
 # ---------- helpers ----------
