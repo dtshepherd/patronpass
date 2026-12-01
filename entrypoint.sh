@@ -28,7 +28,10 @@ mkdir -p /app/data /app/logs /app/instance
 chown -R appuser:appuser /app
 
 # Get version from app.py
-VERSION=$(python3 -c "import sys; sys.path.insert(0, '/app'); from app import __version__; print(__version__)" 2>/dev/null || echo "Unknown")
+# Read the version from the source, not by importing the app: importing
+# it here (as root) would create root-owned files in /app/data, e.g. a
+# new log file the app (as appuser) then can't write.
+VERSION=$(sed -n "s/^__version__ = '\(.*\)'/\1/p" /app/app.py)
 echo "Starting PatronPass v$VERSION..."
 # Switch to appuser and run the main command
 exec gosu appuser "$@"

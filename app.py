@@ -27,7 +27,7 @@ import scheduler as _scheduler_mod
 from scheduler import cancel_account_renewal, schedule_account_renewal
 from secrets_at_rest import migrate_plaintext_rows
 
-__version__ = '2.0.0-ng'
+__version__ = '2.0.0'
 
 startup_time = utcnow()
 
