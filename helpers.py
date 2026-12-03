@@ -94,6 +94,11 @@ def execute_renewal(account):
     paper = account.paper
     library = LibraryConfig.query.filter_by(type=account.library_type).first()
     url = library.pass_url(account.newspaper_type) if library else None
+    if paper is not None and url and not account.card_number:
+        msg = ("No library card: add one to this account, or a default "
+               "card to its library.")
+        _record_renewal_log(account, success=False, message=msg, duration_ms=0)
+        return None
     if paper is None or not url:
         msg = (f"No redeem link for {paper.short if paper else '?'} in "
                "this account's library settings.")
@@ -103,8 +108,8 @@ def execute_renewal(account):
     result = renew(
         paper=paper,
         library_url=url,
-        library_user=account.library_username,
-        library_pass=account.library_password,
+        library_user=account.card_number,
+        library_pass=account.card_pin,
         account_id=account.id,
         paper_email=account.paper_email,
         paper_password=account.paper_password,

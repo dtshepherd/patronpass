@@ -19,8 +19,8 @@
     </div>
 </div>
 
-<div class="card p-3 mb-3 flex items-center justify-between">
-    <span id="status-text" class="text-sm text-gray-600 dark:text-gray-400">No session running.</span>
+<div class="card p-3 mb-3 flex flex-wrap items-center justify-between gap-2">
+    <span id="status-text" class="text-sm text-gray-600 dark:text-gray-400 min-w-0">No session running.</span>
     <div class="flex items-center gap-2">
         <button id="start-btn" class="btn btn-primary">{{ icon('play') }} Start session</button>
         <button id="finish-btn" class="btn btn-primary bg-emerald-600 hover:bg-emerald-700" style="display:none">{{ icon('check') }} Save &amp; close</button>
@@ -30,8 +30,8 @@
 
 <div id="typer" class="card p-4 mb-4" style="display:none;">
     <label for="type-text" class="label">Type into the browser</label>
-    <div class="flex items-center gap-2">
-        <input id="type-text" type="password" class="input flex-1" autocomplete="off" placeholder="Paste or type an email, password or code here">
+    <div class="flex flex-wrap items-center gap-2">
+        <input id="type-text" type="password" class="input flex-1 min-w-[10rem]" autocomplete="off" placeholder="Paste or type an email, password or code here">
         <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
             <input id="type-show" type="checkbox" class="h-4 w-4 rounded"> Show
         </label>
@@ -40,8 +40,10 @@
     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Ctrl+V works inside the browser below. If it doesn't, click the field in the browser below, paste here and press Send (or Enter): it's typed into that field key by key.</p>
 </div>
 
-<div id="viewer" class="card overflow-hidden bg-black" style="height: 768px; display:none;">
-    <iframe id="vnc-frame" style="width:100%; height:100%; border:0;" allow="clipboard-read; clipboard-write"></iframe>
+{# Sized to the remote screen's own shape (set in start()), so the
+   picture fills it; on a phone it runs edge to edge. #}
+<div id="viewer" class="card overflow-hidden bg-black -mx-4 sm:mx-0 rounded-none sm:rounded-lg border-x-0 sm:border-x" style="aspect-ratio: 1366 / 768; display:none;">
+    <iframe id="vnc-frame" style="display:block; width:100%; height:100%; border:0;" allow="clipboard-read; clipboard-write"></iframe>
 </div>
 
 {% endblock %}
@@ -79,7 +81,20 @@ document.getElementById('type-show').addEventListener('change', (e) => {
 async function start() {
     startBtn.disabled = true;
     setStatus('Starting browser…');
-    const r = await fetch(`/accounts/${accountId}/capture/start`, { method: 'POST' });
+    // On a phone, ask for a tall, narrow remote screen shaped like the
+    // space under these controls, so pages come out at a readable size.
+    let want = {};
+    if (window.innerWidth < 700) {
+        const width = Math.max(480, Math.round(window.innerWidth * 1.3));
+        const shape = Math.max(1.1, Math.min(1.7,
+            (window.innerHeight - 90) / window.innerWidth));
+        want = { width, height: Math.round(width * shape) };
+    }
+    const r = await fetch(`/accounts/${accountId}/capture/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(want),
+    });
     if (!r.ok) {
         const err = await r.json().catch(() => ({error: r.statusText}));
         setStatus('Failed: ' + (err.error || 'unknown error'));
@@ -96,11 +111,21 @@ async function start() {
       : `port=${data.ws_port}&path=`;
     frame.src = `/static/novnc/vnc_lite.html?host=${wsHost}&${where}&autoconnect=1&scale=true`;
     viewer.style.display = '';
+    // Shape the box like the remote screen, plus the viewer's own
+    // status bar, so the picture fills it from edge to edge.
+    const fit = () => {
+        const w = data.width || 1366, h = data.height || 768;
+        viewer.style.aspectRatio = 'auto';
+        viewer.style.height = `${Math.round(viewer.clientWidth * h / w) + 27}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
     typer.style.display = '';
     startBtn.style.display = 'none';
     finishBtn.style.display = '';
     cancelBtn.style.display = '';
     setStatus('Session active — log in to {{ account.paper.short }}, then click Save & close.');
+    if (window.innerWidth < 700) viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function stop(save) {

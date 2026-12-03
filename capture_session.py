@@ -202,9 +202,13 @@ def sanitize_profile_for_launch(account_id: int) -> None:
 
 
 class CaptureSession:
-    def __init__(self, account_id: int, start_url: str):
+    def __init__(self, account_id: int, start_url: str,
+                 size: Optional[tuple] = None):
         self.account_id = account_id
         self.start_url = start_url
+        # The hidden screen's size, and Chrome's window with it. A phone
+        # asks for a tall, narrow one (see capture_view.html).
+        self.size = size or (1366, 768)
         self.token = secrets.token_urlsafe(16)
         self.display = DISPLAY_NUM
         self.vnc_port = VNC_PORT
@@ -228,7 +232,8 @@ class CaptureSession:
         env['DISPLAY'] = f':{self.display}'
 
         self.xvfb = subprocess.Popen(
-            ['Xvfb', f':{self.display}', '-screen', '0', '1366x768x24', '-ac'],
+            ['Xvfb', f':{self.display}', '-screen', '0',
+             f'{self.size[0]}x{self.size[1]}x24', '-ac'],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.7)
 
@@ -245,6 +250,9 @@ class CaptureSession:
             '--disable-dev-shm-usage',
             '--no-default-browser-check',
             '--no-first-run',
+            # Fill the screen: there's no window manager to do it.
+            '--window-position=0,0',
+            f'--window-size={self.size[0]},{self.size[1]}',
             self.start_url,
         ]
         chrome_args[2:2] = chrome_sandbox_args()
@@ -396,13 +404,14 @@ class CaptureSessionManager:
                 logger.warning("capture_session: stop_all failed for %s: %s",
                                s.token, e)
 
-    def start(self, account_id: int, start_url: str) -> CaptureSession:
+    def start(self, account_id: int, start_url: str,
+              size: Optional[tuple] = None) -> CaptureSession:
         with self._lock:
             for token, s in list(self.sessions.items()):
                 if s.state == 'active':
                     s.stop()
                     del self.sessions[token]
-            session = CaptureSession(account_id, start_url)
+            session = CaptureSession(account_id, start_url, size)
         session.start()
         self.sessions[session.token] = session
         return session

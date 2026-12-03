@@ -4,9 +4,9 @@
 {% block page_title %}Libraries{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between mb-5">
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
     <p class="text-sm text-gray-600 dark:text-gray-400">Library configurations used by accounts.</p>
-    <a href="{{ url_for('add_library') }}" class="btn btn-primary">
+    <a href="{{ url_for('add_library') }}" class="btn btn-primary self-start shrink-0">
         {{ icon('plus') }} Add library
     </a>
 </div>
@@ -16,29 +16,33 @@
     <table class="w-full text-sm">
         <thead class="bg-gray-50 dark:bg-gray-800/60 text-gray-600 dark:text-gray-400 text-xs uppercase tracking-wider">
             <tr>
-                <th class="text-left font-medium px-5 py-3">Library</th>
-                <th class="text-left font-medium px-5 py-3 hidden md:table-cell">Key</th>
-                <th class="text-left font-medium px-5 py-3 hidden lg:table-cell">Default interval</th>
-                <th class="text-left font-medium px-5 py-3">Accounts</th>
-                <th class="text-right font-medium px-5 py-3">Actions</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3">Library</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden md:table-cell">Key</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden lg:table-cell">Default interval</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden sm:table-cell">Accounts</th>
+                <th class="text-right font-medium px-3 sm:px-5 py-3">Actions</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
         {% for config in configs %}
             <tr class="hover:bg-gray-50/60 dark:hover:bg-gray-800/40">
-                <td class="px-5 py-3.5">
+                <td class="px-3 sm:px-5 py-3.5">
                     <div class="flex items-center gap-3">
-                        <span class="w-2 h-2 rounded-full {% if config.active %}bg-emerald-500{% else %}bg-gray-400{% endif %}"></span>
-                        <div>
+                        <span class="w-2 h-2 shrink-0 rounded-full {% if config.active %}bg-emerald-500{% else %}bg-gray-400{% endif %}"></span>
+                        <div class="min-w-0">
                             <p class="font-medium">{{ config.name }}</p>
-                            {% if config.homepage %}<a href="{{ config.homepage }}" target="_blank" rel="noopener" class="text-xs text-gray-500 dark:text-gray-400 hover:underline">{{ config.homepage }} {{ icon('external', cls='w-4 h-4 text-[10px] ml-0.5') }}</a>{% endif %}
+                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                {{ accounts.get(config.type, 0) }} account{{ '' if accounts.get(config.type, 0) == 1 else 's' }}
+                                · {% if config.default_card %}default card on file{% else %}no default card{% endif %}
+                            </p>
+                            {% if config.homepage %}<a href="{{ config.homepage }}" target="_blank" rel="noopener" class="text-xs text-gray-500 dark:text-gray-400 hover:underline break-all">{{ config.homepage }} {{ icon('external', cls='w-4 h-4 text-[10px] ml-0.5') }}</a>{% endif %}
                         </div>
                     </div>
                 </td>
-                <td class="px-5 py-3.5 hidden md:table-cell text-gray-600 dark:text-gray-400">{{ config.type }}</td>
-                <td class="px-5 py-3.5 hidden lg:table-cell text-gray-600 dark:text-gray-400">{{ config.default_renewal_hours }}h</td>
-                <td class="px-5 py-3.5 text-gray-600 dark:text-gray-400">{{ accounts.get(config.type, 0) }}</td>
-                <td class="px-5 py-3.5 text-right">
+                <td class="px-3 sm:px-5 py-3.5 hidden md:table-cell text-gray-600 dark:text-gray-400">{{ config.type }}</td>
+                <td class="px-3 sm:px-5 py-3.5 hidden lg:table-cell text-gray-600 dark:text-gray-400">{{ config.default_renewal_hours }}h</td>
+                <td class="px-3 sm:px-5 py-3.5 hidden sm:table-cell text-gray-600 dark:text-gray-400">{{ accounts.get(config.type, 0) }}</td>
+                <td class="px-3 sm:px-5 py-3.5 text-right">
                     <div class="inline-flex items-center gap-1">
                         <a href="{{ url_for('edit_library', id=config.id) }}" class="btn btn-ghost p-2" title="Edit">{{ icon('pencil') }}</a>
                         <button class="btn btn-ghost p-2 text-red-600 hover:text-red-700 dark:text-red-400" title="Delete" onclick="confirmDelete({{ config.id }}, {{ config.name|tojson }})">{{ icon('trash') }}</button>

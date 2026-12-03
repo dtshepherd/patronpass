@@ -47,6 +47,26 @@
             </div>
 
             <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-1">Default library card</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Used by every account at this library that has no card of its own, so the card is entered once. Stored encrypted.</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        {{ form.default_card.label(class="label") }}
+                        {{ form.default_card(class="input", autocomplete="off", placeholder="Library card / barcode") }}
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            {{ form.default_pin.label(class="label !mb-0") }}
+                            {% if library and library.default_pin %}
+                            <span class="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">{{ icon('check', cls='w-3 h-3') }} PIN on file</span>
+                            {% endif %}
+                        </div>
+                        {{ form.default_pin(class="input", autocomplete="new-password", placeholder=("Blank keeps the saved PIN" if library and library.default_pin else "PIN or password, if any")) }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-4">Defaults</h3>
                 <div class="space-y-4">
                     <div>

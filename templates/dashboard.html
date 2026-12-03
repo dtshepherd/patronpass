@@ -26,7 +26,7 @@
             {% else %}
                 <p class="mt-1 text-2xl font-semibold">Now</p>
             {% endif %}
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ next_renewal.name }}</p>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ next_renewal.display_name }}</p>
         {% else %}
             <p class="mt-1 text-2xl font-semibold text-gray-400">—</p>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">no schedule</p>
@@ -52,11 +52,11 @@
         {% if accounts %}
         <ul class="divide-y divide-gray-200 dark:divide-gray-700">
             {% for account in accounts %}
-            <li class="px-5 py-3 flex items-center gap-4">
-                <div class="w-2.5 h-2.5 rounded-full {% if account.active %}bg-emerald-500{% else %}bg-gray-400{% endif %}" title="{{ 'Active' if account.active else 'Paused' }}"></div>
-                <div class="flex-1 min-w-0">
-                    <p class="font-medium truncate">{{ account.display_name }}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">
+            <li class="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1">
+                <div class="w-2.5 h-2.5 shrink-0 rounded-full {% if account.active %}bg-emerald-500{% else %}bg-gray-400{% endif %}" title="{{ 'Active' if account.active else 'Paused' }}"></div>
+                <div class="flex-1 min-w-[55%] sm:min-w-0">
+                    <p class="font-medium break-words">{{ account.display_name }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 sm:truncate">
                         {{ libraries.get(account.library_type, account.library_type) }}
                         {% if account.last_renewal %} · last {{ (account.last_renewal|localtime).strftime('%b %d %H:%M') }}{% endif %}
                     </p>
@@ -74,7 +74,7 @@
                 </span>
                 {% endif %}
 
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-1 ml-auto">
                     <form method="POST" action="{{ url_for('manual_renewal', id=account.id) }}">
                         <button class="btn btn-ghost p-2" title="Renew now">{{ icon('refresh') }}</button>
                     </form>
@@ -100,12 +100,12 @@
         {% if recent_logs %}
         <ul class="divide-y divide-gray-200 dark:divide-gray-700">
             {% for log in recent_logs[:8] %}
-            <li class="px-5 py-2.5 flex items-center gap-3 text-sm">
-                <div class="w-2 h-2 rounded-full {% if log.success %}bg-emerald-500{% else %}bg-red-500{% endif %}"></div>
+            <li class="px-4 sm:px-5 py-2.5 flex items-start gap-3 text-sm">
+                <div class="w-2 h-2 mt-1.5 shrink-0 rounded-full {% if log.success %}bg-emerald-500{% else %}bg-red-500{% endif %}"></div>
                 <div class="flex-1 min-w-0">
                     {% set account = accounts|selectattr('id', 'equalto', log.account_id)|first %}
                     <p class="truncate">{{ account.display_name if account else 'Unknown' }}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ (log.timestamp|localtime).strftime('%b %d %H:%M') }} · {{ log.message or '—' }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 break-words line-clamp-2">{{ (log.timestamp|localtime).strftime('%b %d %H:%M') }} · {{ log.message or '—' }}</p>
                 </div>
             </li>
             {% endfor %}

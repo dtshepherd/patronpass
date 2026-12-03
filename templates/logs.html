@@ -4,19 +4,25 @@
 {% block page_title %}Activity{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between mb-5">
+<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-5">
     <p class="text-sm text-gray-600 dark:text-gray-400">Renewal attempts, newest first.</p>
-    <div class="flex items-center gap-2">
-        <select id="account-filter" class="input w-auto py-1.5 text-xs">
-            <option value="">All accounts</option>
-        </select>
-        <select id="status-filter" class="input w-auto py-1.5 text-xs">
-            <option value="">All statuses</option>
-            <option value="success">Success</option>
-            <option value="failed">Failed</option>
-        </select>
+    <div class="flex items-center gap-1 sm:order-last">
         <button onclick="refreshLogs()" class="btn btn-ghost p-2" title="Refresh">{{ icon('refresh') }}</button>
         <button onclick="clearAllLogs()" class="btn btn-ghost p-2 text-red-600" title="Clear all logs">{{ icon('trash') }}</button>
+    </div>
+    {# Phones: the two filters share a row of their own. #}
+    <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+        <select id="account-filter" class="input w-auto flex-1 sm:flex-none min-w-0 py-1.5 sm:text-xs" aria-label="Account">
+            <option value="">All accounts</option>
+            {% for a in accounts.values()|sort(attribute='display_name') %}
+            <option value="{{ a.id }}" {% if filter_account == a.id %}selected{% endif %}>{{ a.display_name }}</option>
+            {% endfor %}
+        </select>
+        <select id="status-filter" class="input w-auto flex-1 sm:flex-none min-w-0 py-1.5 sm:text-xs" aria-label="Status">
+            <option value="">All statuses</option>
+            <option value="success" {% if filter_status == 'success' %}selected{% endif %}>Success</option>
+            <option value="failed" {% if filter_status == 'failed' %}selected{% endif %}>Failed</option>
+        </select>
     </div>
 </div>
 
@@ -24,10 +30,10 @@
     <table class="w-full text-sm">
         <thead class="bg-gray-50 dark:bg-gray-800/60 text-gray-600 dark:text-gray-400 text-xs uppercase tracking-wider">
             <tr>
-                <th class="text-left font-medium px-5 py-3 w-12"></th>
-                <th class="text-left font-medium px-5 py-3">When</th>
+                <th class="text-left font-medium pl-3 pr-1 sm:px-5 py-3 w-6 sm:w-12"></th>
+                <th class="text-left font-medium px-5 py-3 hidden sm:table-cell">When</th>
                 <th class="text-left font-medium px-5 py-3 hidden md:table-cell">Account</th>
-                <th class="text-left font-medium px-5 py-3">Result</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3">Result</th>
                 <th class="text-left font-medium px-5 py-3 hidden lg:table-cell">Duration</th>
             </tr>
         </thead>
@@ -35,18 +41,23 @@
             {% if logs.items %}
                 {% for log in logs.items %}
                 <tr data-log-id="{{ log.id }}" class="cursor-pointer hover:bg-gray-50/60 dark:hover:bg-gray-800/40" onclick="showLogDetail({{ log.id }})">
-                    <td class="px-5 py-3 align-middle">
-                        <span class="inline-block w-2 h-2 rounded-full {% if log.success %}bg-emerald-500{% else %}bg-red-500{% endif %}"></span>
+                    {% set acc = accounts.get(log.account_id) %}
+                    <td class="pl-3 pr-1 sm:px-5 py-3 align-top sm:align-middle">
+                        <span class="inline-block w-2 h-2 mt-1.5 sm:mt-0 rounded-full {% if log.success %}bg-emerald-500{% else %}bg-red-500{% endif %}"></span>
                     </td>
-                    <td class="px-5 py-3 whitespace-nowrap text-gray-600 dark:text-gray-400">
+                    <td class="px-5 py-3 whitespace-nowrap text-gray-600 dark:text-gray-400 hidden sm:table-cell">
                         {{ (log.timestamp|localtime).strftime('%b %d %H:%M:%S') }}
                     </td>
                     <td class="px-5 py-3 hidden md:table-cell">
-                        {% set acc = accounts.get(log.account_id) %}
                         {{ acc.display_name if acc else 'Account #' ~ log.account_id }}
                     </td>
-                    <td class="px-5 py-3">
-                        <p class="truncate max-w-md">
+                    <td class="px-3 sm:px-5 py-3">
+                        {# Phones: who and when, above the message. #}
+                        <p class="md:hidden text-xs text-gray-500 dark:text-gray-400 mb-0.5">
+                            <span class="font-medium text-gray-700 dark:text-gray-300">{{ acc.display_name if acc else 'Account #' ~ log.account_id }}</span>
+                            <span class="sm:hidden">· {{ (log.timestamp|localtime).strftime('%b %d %H:%M') }}</span>
+                        </p>
+                        <p class="break-words line-clamp-3 md:line-clamp-1 md:max-w-md">
                             {# Strip leading status emoji; the colored dot conveys status. #}
                             {{ (log.message|strip_status_emoji) if log.message else '—' }}
                         </p>
@@ -71,8 +82,9 @@
     <div class="px-5 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between text-sm">
         <span class="text-gray-500 dark:text-gray-400">Page {{ logs.page }} of {{ logs.pages }} · {{ logs.total }} total</span>
         <div class="flex items-center gap-2">
-            {% if logs.has_prev %}<a href="?page={{ logs.prev_num }}" class="btn btn-secondary text-xs">← Prev</a>{% endif %}
-            {% if logs.has_next %}<a href="?page={{ logs.next_num }}" class="btn btn-secondary text-xs">Next →</a>{% endif %}
+            {% set fq = ('&account=' ~ filter_account if filter_account else '') ~ ('&status=' ~ filter_status if filter_status else '') %}
+            {% if logs.has_prev %}<a href="?page={{ logs.prev_num }}{{ fq }}" class="btn btn-secondary text-xs">← Prev</a>{% endif %}
+            {% if logs.has_next %}<a href="?page={{ logs.next_num }}{{ fq }}" class="btn btn-secondary text-xs">Next →</a>{% endif %}
         </div>
     </div>
     {% endif %}
@@ -120,7 +132,7 @@ async function showLogDetail(id) {
       <div><div class="text-xs uppercase text-gray-500 dark:text-gray-400 mb-1">Account</div><div>${log.account_name || 'Unknown'}</div></div>
       ${expiryRow}
       <div><div class="text-xs uppercase text-gray-500 dark:text-gray-400 mb-1">Message</div>
-        <div class="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-md p-3 whitespace-pre-wrap text-xs font-mono">${log.message || '—'}</div></div>
+        <div class="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-md p-3 whitespace-pre-wrap break-words text-xs font-mono">${log.message || '—'}</div></div>
     `;
 
     document.getElementById('log-detail-content').innerHTML = html;
@@ -128,18 +140,16 @@ async function showLogDetail(id) {
 }
 function hideLogDetail() { document.getElementById('log-detail-modal').classList.add('hidden'); }
 
-// Populate account filter
-fetch('/api/accounts').then(r => r.json()).then(accounts => {
-    const sel = document.getElementById('account-filter');
-    accounts.forEach(a => {
-        const opt = document.createElement('option');
-        opt.value = a.id;
-        opt.textContent = a.name;
-        sel.appendChild(opt);
-    });
-});
-document.getElementById('account-filter').addEventListener('change', e => {
-    location.search = e.target.value ? `?account=${e.target.value}` : '';
-});
+// Filters: reload with the chosen account and status.
+function applyFilters() {
+    const q = new URLSearchParams();
+    const a = document.getElementById('account-filter').value;
+    const st = document.getElementById('status-filter').value;
+    if (a) q.set('account', a);
+    if (st) q.set('status', st);
+    location.search = q.toString() ? `?${q}` : '';
+}
+document.getElementById('account-filter').addEventListener('change', applyFilters);
+document.getElementById('status-filter').addEventListener('change', applyFilters);
 </script>
 {% endblock %}

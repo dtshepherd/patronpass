@@ -43,20 +43,21 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             {{ form.library_username.label(class="label") }}
-                            {{ form.library_username(class="input", placeholder="Library card / barcode") }}
+                            {{ form.library_username(class="input", placeholder="Blank = the library's default card") }}
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Leave blank to use the default card saved on the library. Fill it in only if this person has a card of their own.</p>
                             {% if form.library_username.errors %}<p class="mt-1 text-xs text-red-600">{{ form.library_username.errors[0] }}</p>{% endif %}
                         </div>
                         <div>
                             <div class="flex items-center justify-between mb-1.5">
                                 {{ form.library_password.label(class="label !mb-0") }}
-                                {% if account %}
+                                {% if account and account.library_username and account.library_password %}
                                 <span class="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
                                     {{ icon('check', cls='w-3 h-3') }} Password on file
                                 </span>
                                 {% endif %}
                             </div>
                             {{ form.library_password(class="input", placeholder=("Type a new password to replace it" if account else "PIN or password")) }}
-                            {% if account %}
+                            {% if account and account.library_username and account.library_password %}
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">For your security we never display saved passwords. Leave this field blank to keep the existing one.</p>
                             {% endif %}
                             {% if form.library_password.errors %}<p class="mt-1 text-xs text-red-600">{{ form.library_password.errors[0] }}</p>{% endif %}

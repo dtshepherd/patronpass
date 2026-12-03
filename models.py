@@ -50,6 +50,26 @@ class Account(db.Model):
         return PAPERS.get(self.newspaper_type or 'nyt')
 
     @property
+    def library(self):
+        return LibraryConfig.query.filter_by(type=self.library_type).first()
+
+    @property
+    def card_number(self) -> str:
+        """This account's own card, else the library's default card."""
+        if self.library_username:
+            return self.library_username
+        library = self.library
+        return (library.default_card if library else None) or ''
+
+    @property
+    def card_pin(self) -> str:
+        """The PIN that goes with card_number."""
+        if self.library_username:
+            return self.library_password or ''
+        library = self.library
+        return (library.default_pin if library else None) or ''
+
+    @property
     def display_name(self):
         return f"{self.name} ({self.paper.short if self.paper else '?'})"
 
@@ -74,6 +94,10 @@ class LibraryConfig(db.Model):
     pass_urls = db.Column(db.Text)        # JSON {paper id: redeem link}
     default_renewal_hours = db.Column(db.Integer, default=24)
     active = db.Column(db.Boolean, default=True)
+    # The household's card for this library, used by every account that
+    # doesn't have a card of its own. Encrypted like the accounts' PINs.
+    default_card = db.Column(EncryptedString(500), nullable=True)
+    default_pin = db.Column(EncryptedString(500), nullable=True)
 
     def pass_url(self, paper_id: str):
         urls = json.loads(self.pass_urls or '{}')

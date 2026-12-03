@@ -4,9 +4,9 @@
 {% block page_title %}Accounts{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between mb-5">
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
     <p class="text-sm text-gray-600 dark:text-gray-400">One account per person per paper. Renewals use your library card and a saved login.</p>
-    <a href="{{ url_for('add_account') }}" class="btn btn-primary">
+    <a href="{{ url_for('add_account') }}" class="btn btn-primary self-start shrink-0">
         {{ icon('plus') }} Add account
     </a>
 </div>
@@ -16,21 +16,21 @@
     <table class="w-full text-sm">
         <thead class="bg-gray-50 dark:bg-gray-800/60 text-gray-600 dark:text-gray-400 text-xs uppercase tracking-wider">
             <tr>
-                <th class="text-left font-medium px-5 py-3">Account</th>
-                <th class="text-left font-medium px-5 py-3 hidden md:table-cell">Library</th>
-                <th class="text-left font-medium px-5 py-3 hidden lg:table-cell">Last attempt</th>
-                <th class="text-left font-medium px-5 py-3 hidden lg:table-cell">Pass expires</th>
-                <th class="text-left font-medium px-5 py-3">Status</th>
-                <th class="text-right font-medium px-5 py-3">Actions</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3">Account</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden md:table-cell">Library</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden lg:table-cell">Last attempt</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden lg:table-cell">Pass expires</th>
+                <th class="text-left font-medium px-3 sm:px-5 py-3 hidden sm:table-cell">Status</th>
+                <th class="text-right font-medium px-3 sm:px-5 py-3">Actions</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
         {% for account in accounts %}
             <tr class="hover:bg-gray-50/60 dark:hover:bg-gray-800/40">
-                <td class="px-5 py-3.5">
+                <td class="px-3 sm:px-5 py-3.5">
                     <div class="flex items-center gap-3">
-                        <span class="w-2 h-2 rounded-full {% if account.active %}bg-emerald-500{% else %}bg-gray-400{% endif %}"></span>
-                        <div>
+                        <span class="w-2 h-2 shrink-0 rounded-full {% if account.active %}bg-emerald-500{% else %}bg-gray-400{% endif %}"></span>
+                        <div class="min-w-0">
                             <p class="font-medium">{{ account.display_name }}</p>
                             <p class="text-xs text-gray-500 dark:text-gray-400">
                                 {% if account.paper_email and account.paper_password %}
@@ -41,21 +41,35 @@
                                     <span class="text-amber-600 dark:text-amber-400">No session captured</span>
                                 {% endif %}
                             </p>
+                            {# Phones: the status and the pass's end, under the name. #}
+                            <div class="sm:hidden mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {% if account.id in account_statuses %}
+                        {% set status = account_statuses[account.id] %}
+                        <span class="pill {% if status.success %}bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200{% else %}bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200{% endif %}" title="{{ status.message }}">
+                            {{ 'Success' if status.success else 'Failed' }}
+                        </span>
+                    {% else %}
+                        <span class="pill bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">No data</span>
+                    {% endif %}
+                                {% if account.id in account_statuses and account_statuses[account.id].expiration %}
+                                <span class="text-xs text-gray-500 dark:text-gray-400">until {{ (account_statuses[account.id].expiration|localtime).strftime('%b %d %H:%M') }}</span>
+                                {% endif %}
+                            </div>
                         </div>
                     </div>
                 </td>
-                <td class="px-5 py-3.5 hidden md:table-cell text-gray-600 dark:text-gray-400">
+                <td class="px-3 sm:px-5 py-3.5 hidden md:table-cell text-gray-600 dark:text-gray-400">
                     {{ libraries.get(account.library_type, account.library_type) }}
                 </td>
-                <td class="px-5 py-3.5 hidden lg:table-cell text-gray-600 dark:text-gray-400">
+                <td class="px-3 sm:px-5 py-3.5 hidden lg:table-cell text-gray-600 dark:text-gray-400">
                     {% if account.last_renewal %}{{ (account.last_renewal|localtime).strftime('%b %d %H:%M') }}{% else %}—{% endif %}
                 </td>
-                <td class="px-5 py-3.5 hidden lg:table-cell text-gray-600 dark:text-gray-400">
+                <td class="px-3 sm:px-5 py-3.5 hidden lg:table-cell text-gray-600 dark:text-gray-400">
                     {% if account.id in account_statuses and account_statuses[account.id].expiration %}
                         {{ (account_statuses[account.id].expiration|localtime).strftime('%b %d %H:%M') }}
                     {% else %}—{% endif %}
                 </td>
-                <td class="px-5 py-3.5">
+                <td class="px-3 sm:px-5 py-3.5 hidden sm:table-cell">
                     {% if account.id in account_statuses %}
                         {% set status = account_statuses[account.id] %}
                         <span class="pill {% if status.success %}bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200{% else %}bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200{% endif %}" title="{{ status.message }}">
@@ -65,8 +79,8 @@
                         <span class="pill bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">No data</span>
                     {% endif %}
                 </td>
-                <td class="px-5 py-3.5 text-right">
-                    <div class="inline-flex items-center gap-1">
+                <td class="px-2 sm:px-5 py-3.5 text-right">
+                    <div class="inline-flex flex-wrap justify-end items-center gap-0.5 sm:gap-1 max-w-[7.5rem] sm:max-w-none">
                         <form method="POST" action="{{ url_for('manual_renewal', id=account.id) }}">
                             <button class="btn btn-ghost p-2" title="Renew now">{{ icon('refresh') }}</button>
                         </form>

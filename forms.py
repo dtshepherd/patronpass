@@ -18,7 +18,7 @@ class AccountForm(FlaskForm):
     name = StringField('Account Name', validators=[DataRequired()])
     newspaper_type = SelectField('Newspaper', choices=paper_choices())
     library_type = SelectField('Library Type', choices=[])
-    library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
+    library_username = StringField('Library Card Number', validators=[])
     # Optional: some libraries (Enoch Pratt) ask for the card number only.
     library_password = PasswordField('Library Password/PIN (if the library asks for one)', validators=[])
     paper_email = StringField('Newspaper Email or Username')
@@ -35,7 +35,7 @@ class EditAccountForm(FlaskForm):
     The paper can't change: the saved login belongs to it."""
     name = StringField('Account Name', validators=[DataRequired()])
     library_type = SelectField('Library Type', choices=[])
-    library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
+    library_username = StringField('Library Card Number', validators=[])
     library_password = PasswordField('Library Password/PIN', validators=[])
     paper_email = StringField('Newspaper Email or Username')
     paper_password = PasswordField('Newspaper Password', validators=[])
@@ -59,6 +59,9 @@ class LibraryForm(FlaskForm):
         'Library Homepage (optional)',
         description='Main library website URL for linking',
     )
+    # Used by accounts that have no card of their own.
+    default_card = StringField('Library Card Number')
+    default_pin = PasswordField('Library Password/PIN (if the library asks for one)')
     default_renewal_hours = IntegerField(
         'Default Renewal Hours',
         validators=[NumberRange(min=1, max=168)],

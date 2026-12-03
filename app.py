@@ -258,6 +258,11 @@ def accounts():
     libraries = {lib.type: lib.name for lib in LibraryConfig.query.all()}
     return render_template('accounts.html', accounts=accounts, libraries=libraries, account_statuses=account_statuses)
 
+def _library_cards() -> dict:
+    """{library key: True if it has a default card}, for the account form."""
+    return {c.type: bool(c.default_card) for c in LibraryConfig.query.all()}
+
+
 @app.route('/accounts/add', methods=['GET', 'POST'])
 def add_account():
     """Add new account"""
@@ -274,10 +279,19 @@ def add_account():
             flash('Selected library configuration not found', 'error')
             return redirect(url_for('add_account'))
         
+        card = (form.library_username.data or '').strip()
+        if not card and not library_config.default_card:
+            form.library_username.errors = list(form.library_username.errors) + [
+                "This library has no default card yet: enter a card number "
+                "here, or add one on the library's page."]
+            return render_template('account_form.html', form=form,
+                                   title='Add Account',
+                                   library_cards=_library_cards())
+
         account = Account(
             name=form.name.data,
             library_type=form.library_type.data,
-            library_username=form.library_username.data,
+            library_username=card,
             library_password=form.library_password.data or '',
             newspaper_type=form.newspaper_type.data,
             paper_email=(form.paper_email.data or '').strip() or None,
@@ -299,7 +313,8 @@ def add_account():
         flash('Account added successfully!', 'success')
         return redirect(url_for('accounts'))
     
-    return render_template('account_form.html', form=form, title='Add Account')
+    return render_template('account_form.html', form=form, title='Add Account',
+                           library_cards=_library_cards())
 
 @app.route('/accounts/<int:id>/edit', methods=['GET', 'POST'])
 def edit_account(id):
@@ -328,9 +343,18 @@ def edit_account(id):
             flash('Selected library configuration not found', 'error')
             return redirect(url_for('edit_account', id=id))
 
+        card = (form.library_username.data or '').strip()
+        if not card and not library_config.default_card:
+            form.library_username.errors = list(form.library_username.errors) + [
+                "This library has no default card yet: enter a card number "
+                "here, or add one on the library's page."]
+            return render_template('account_form.html', form=form,
+                                   title='Edit Account', account=account,
+                                   library_cards=_library_cards())
+
         account.name = form.name.data
         account.library_type = form.library_type.data
-        account.library_username = form.library_username.data
+        account.library_username = card
 
         # Only update library password if a new value was provided
         if form.library_password.data:
@@ -362,7 +386,8 @@ def edit_account(id):
         flash('Account updated successfully!', 'success')
         return redirect(url_for('accounts'))
     
-    return render_template('account_form.html', form=form, title='Edit Account', account=account)
+    return render_template('account_form.html', form=form, title='Edit Account',
+                           account=account, library_cards=_library_cards())
 
 @app.route('/accounts/<int:id>/delete', methods=['POST'])
 def delete_account(id):
@@ -384,16 +409,16 @@ def manual_renewal(id):
     try:
         result = execute_renewal(account)
         if result is None:
-            flash(f"Renewal failed for {account.name} — library config missing.", "error")
+            flash(f"Renewal failed for {account.display_name} — library config missing.", "error")
         elif result.success:
-            flash(f"Renewal completed for {account.name} ({result.duration_ms}ms).", "success")
+            flash(f"Renewal completed for {account.display_name} ({result.duration_ms}ms).", "success")
             logger.info(f"Manual renewal succeeded for {account.name}: {result.message}")
         else:
-            flash(f"Renewal failed for {account.name}: {result.message}", "error")
+            flash(f"Renewal failed for {account.display_name}: {result.message}", "error")
             logger.warning(f"Manual renewal failed for {account.name}: {result.message}")
     except Exception as e:
         logger.error(f"Manual renewal crashed for {account.name}: {e}")
-        flash(f"Renewal crashed for {account.name}: {e}", "error")
+        flash(f"Renewal crashed for {account.display_name}: {e}", "error")
     return redirect(url_for('accounts'))
 
 
@@ -403,7 +428,7 @@ def manual_sign_in(id):
     person is still signed in)."""
     account = Account.query.get_or_404(id)
     if not (account.paper_email and account.paper_password):
-        flash(f"{account.name}: add the newspaper email and password first "
+        flash(f"{account.display_name}: add the newspaper email and password first "
               "(Edit).", "error")
         return redirect(url_for('accounts'))
     result = execute_keepalive(account, log_success=True)
@@ -429,12 +454,23 @@ def capture_start(id):
     from capture_session import CaptureSessionManager
     account = Account.query.get_or_404(id)
     try:
+        # A phone asks for a tall, narrow screen so the page is readable.
+        payload = request.get_json(silent=True) or {}
+        size = None
+        try:
+            if payload.get('width') and payload.get('height'):
+                size = (max(480, min(1920, int(payload['width']))),
+                        max(480, min(1400, int(payload['height']))))
+        except (TypeError, ValueError):
+            size = None
         session = CaptureSessionManager().start(account.id,
-                                                account.paper.login_url)
+                                                account.paper.login_url,
+                                                size=size)
     except RuntimeError as e:
         return jsonify(error=str(e)), 409
     return jsonify(token=session.token, ws_port=session.ws_port,
-                   ws_path=os.environ.get('NOVNC_WS_PATH', ''))
+                   ws_path=os.environ.get('NOVNC_WS_PATH', ''),
+                   width=session.size[0], height=session.size[1])
 
 
 @app.route('/accounts/<int:id>/capture/<token>/finish', methods=['POST'])
@@ -492,6 +528,8 @@ def add_library():
             homepage=form.homepage.data,
             default_renewal_hours=form.default_renewal_hours.data,
             active=form.active.data,
+            default_card=(form.default_card.data or '').strip() or None,
+            default_pin=form.default_pin.data or None,
         )
         library.set_pass_urls({p: getattr(form, f'url_{p}').data
                                for p in PAPERS})
@@ -515,6 +553,7 @@ def edit_library(id):
             'homepage': library.homepage,
             'default_renewal_hours': library.default_renewal_hours,
             'active': library.active,
+            'default_card': library.default_card or '',
             **{f'url_{p}': library.pass_url(p) or '' for p in PAPERS},
         })
     else:
@@ -527,6 +566,15 @@ def edit_library(id):
         library.homepage = form.homepage.data
         library.default_renewal_hours = form.default_renewal_hours.data
         library.active = form.active.data
+        card = (form.default_card.data or '').strip()
+        if not card:
+            library.default_card = library.default_pin = None
+        else:
+            if card != (library.default_card or ''):
+                library.default_pin = None   # a new card: the old PIN goes
+            library.default_card = card
+            if form.default_pin.data:        # blank keeps the saved PIN
+                library.default_pin = form.default_pin.data
         db.session.commit()
         flash('Library updated successfully!', 'success')
         return redirect(url_for('libraries'))
@@ -554,11 +602,19 @@ def delete_library(id):
 def logs():
     """View renewal logs"""
     page = request.args.get('page', 1, type=int)
-    logs = RenewalLog.query.order_by(RenewalLog.timestamp.desc()).paginate(
+    account_id = request.args.get('account', type=int)
+    status = request.args.get('status', '')
+    query = RenewalLog.query
+    if account_id:
+        query = query.filter(RenewalLog.account_id == account_id)
+    if status in ('success', 'failed'):
+        query = query.filter(RenewalLog.success == (status == 'success'))
+    logs = query.order_by(RenewalLog.timestamp.desc()).paginate(
         page=page, per_page=50, error_out=False
     )
     accounts = {a.id: a for a in Account.query.all()}
-    return render_template('logs.html', logs=logs, accounts=accounts)
+    return render_template('logs.html', logs=logs, accounts=accounts,
+                           filter_account=account_id, filter_status=status)
 
 @app.route('/api/logs/clear', methods=['POST'])
 def clear_logs():
@@ -663,6 +719,7 @@ def api_accounts():
     account_data = [{
         'id': account.id,
         'name': account.name,
+        'display_name': account.display_name,
         'library_type': account.library_type,
         'newspaper_type': getattr(account, 'newspaper_type', 'nyt'),  # Default to nyt for backward compatibility
         'active': account.active,
@@ -793,6 +850,22 @@ def init_db():
                     db.session.commit()
                 except Exception as e:
                     logger.error(f"account.{column} migration failed: {e}")
+                    db.session.rollback()
+
+        # A default card per library (accounts without their own use it)
+        for column in ('default_card', 'default_pin'):
+            try:
+                db.session.execute(db.text(
+                    f"SELECT {column} FROM library_config LIMIT 1"))
+            except Exception:
+                db.session.rollback()
+                try:
+                    logger.info(f"Adding {column} column to library_config table")
+                    db.session.execute(db.text(
+                        f"ALTER TABLE library_config ADD COLUMN {column} VARCHAR(500)"))
+                    db.session.commit()
+                except Exception as e:
+                    logger.error(f"library_config.{column} migration failed: {e}")
                     db.session.rollback()
 
         # Now create/update all tables
