@@ -496,7 +496,13 @@ def nyt_pass_status(cookies: list[dict], retries=_VERIFY_RETRY_DELAYS
         kind = user.get("type")
         if kind not in ("sub", "lgn"):
             return ("logged_out" if kind == "anon" else "no_pass"), None
-        subs = (user.get("subInfo") or {}).get("subscriptions") or []
+        subs = (user.get("subInfo") or {}).get("subscriptions")
+        if subs is None and kind == "sub":
+            # NYT counts the person as a subscriber but lists no
+            # subscriptions (seen 2026-12-03 with an Enoch Pratt 24-hour
+            # pass): can't tell from here, so the page's word stands.
+            return "unknown", None
+        subs = subs or []
         ada = [s for s in subs if "ADA" in (s.get("bundleType") or "")]
         if not ada:
             return "no_pass", None
