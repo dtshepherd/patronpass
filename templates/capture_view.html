@@ -11,7 +11,7 @@
             <p class="font-medium mb-1">{{ account.display_name }}</p>
             <ol class="list-decimal pl-4 space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Click <strong>Start session</strong>. A live Chrome appears.</li>
-                <li>Log in to {{ account.paper.short }} with your usual credentials. Ctrl+V pastes into it. On a phone, tap a field, then <strong>Keyboard</strong> (top right of the browser) to type.</li>
+                <li>Log in to {{ account.paper.short }} with your usual credentials. Ctrl+V pastes into it. On a phone, tap a field, then the keyboard symbol (top right of the browser) to type or paste. You can leave for another app and come back: the session keeps running.</li>
                 <li>Land on your account home, then click <strong>Save &amp; close</strong>.</li>
             </ol>
             <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">A daily visit keeps the login fresh. If the paper ever logs you out, the renewal fails with that reason; log in here again.</p>
@@ -101,7 +101,11 @@ async function start() {
         startBtn.disabled = false;
         return;
     }
-    const data = await r.json();
+    attach(await r.json());
+}
+
+// Show a running session (one just started, or one found on page load).
+function attach(data) {
     token = data.token;
     const wsHost = location.hostname;
     // Behind a proxy (one web address), the viewer connects through this
@@ -142,6 +146,12 @@ async function stop(save) {
 }
 
 startBtn.addEventListener('click', start);
+// A phone often reloads this page after a visit to another app (a
+// password manager, say). The remote browser is still running: pick it
+// up again instead of offering to start over.
+fetch(`/accounts/${accountId}/capture/active`).then((r) => r.json()).then((data) => {
+    if (data.active && !token) { startBtn.disabled = true; attach(data); }
+}).catch(() => {});
 finishBtn.addEventListener('click', () => stop(true));
 cancelBtn.addEventListener('click', () => stop(false));
 </script>

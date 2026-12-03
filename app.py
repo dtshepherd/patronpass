@@ -473,6 +473,20 @@ def capture_start(id):
                    width=session.size[0], height=session.size[1])
 
 
+@app.route('/accounts/<int:id>/capture/active')
+def capture_active(id):
+    """The running login session for this account, if any: a phone
+    reloads the page after a visit to another app, and the page picks
+    its session up again instead of starting over."""
+    from capture_session import CaptureSessionManager
+    session = CaptureSessionManager().active_for(id)
+    if session is None:
+        return jsonify(active=False)
+    return jsonify(active=True, token=session.token, ws_port=session.ws_port,
+                   ws_path=os.environ.get('NOVNC_WS_PATH', ''),
+                   width=session.size[0], height=session.size[1])
+
+
 @app.route('/accounts/<int:id>/capture/<token>/finish', methods=['POST'])
 def capture_finish(id, token):
     from capture_session import CaptureSessionManager

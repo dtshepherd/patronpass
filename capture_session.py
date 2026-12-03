@@ -416,6 +416,15 @@ class CaptureSessionManager:
         self.sessions[session.token] = session
         return session
 
+    def active_for(self, account_id: int) -> Optional[CaptureSession]:
+        """The running session for this account, if there is one (so a
+        page that was reloaded can pick it up again)."""
+        for s in list(self.sessions.values()):
+            if s.account_id == account_id and s.state == 'active' \
+                    and s.chrome and s.chrome.poll() is None:
+                return s
+        return None
+
     def finish(self, token: str) -> Optional[CaptureSession]:
         with self._lock:
             session = self.sessions.pop(token, None)
