@@ -29,15 +29,26 @@
 </div>
 
 <div id="typer" class="card p-4 mb-4" style="display:none;">
-    <label for="type-text" class="label">Type into the browser</label>
-    <div class="flex flex-wrap items-center gap-2">
-        <input id="type-text" type="password" class="input flex-1 min-w-[10rem]" autocomplete="off" placeholder="Paste or type an email, password or code here">
-        <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-            <input id="type-show" type="checkbox" class="h-4 w-4 rounded"> Show
-        </label>
-        <button id="type-btn" class="btn btn-primary">Send</button>
-    </div>
-    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Ctrl+V works inside the browser below. If it doesn't, click the field in the browser below, paste here and press Send (or Enter): it's typed into that field key by key.</p>
+    {# A real sign-in form, so the phone's or the computer's password
+       manager offers to fill it (it can't see into the remote browser).
+       Each Send types that box into the field tapped in the browser. #}
+    <form id="typer-form" method="post" action="#" autocomplete="on">
+        <p class="label">Fill from your password manager, or type here</p>
+        <div class="space-y-2">
+            <div class="flex items-center gap-2">
+                <input id="type-user" name="username" type="text" class="input flex-1 min-w-0" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email" placeholder="Email, username or code">
+                <button type="button" data-send="type-user" class="btn btn-primary shrink-0">Send</button>
+            </div>
+            <div class="flex items-center gap-2">
+                <input id="type-pass" name="password" type="password" class="input flex-1 min-w-0" autocomplete="current-password" placeholder="Password">
+                <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <input id="type-show" type="checkbox" class="h-4 w-4 rounded"> Show
+                </label>
+                <button type="button" data-send="type-pass" class="btn btn-primary shrink-0">Send</button>
+            </div>
+        </div>
+    </form>
+    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Tap a box above and pick the login from your password manager (on an iPhone: the key or "Passwords" above the keyboard). Then tap the email field in the browser below and press the first Send; tap the password field and press the second. Each is typed in key by key. Nothing here is saved.</p>
 </div>
 
 {# Sized to the remote screen's own shape (set in start()), so the
@@ -63,19 +74,27 @@ const frame = document.getElementById('vnc-frame');
 function setStatus(msg) { statusText.textContent = msg; }
 
 const typer = document.getElementById('typer');
-const typeText = document.getElementById('type-text');
-function sendTyped() {
+// Type one of the boxes above into the field that has the cursor in the
+// remote browser. The password box is emptied afterwards.
+function sendTyped(id) {
+    const box = document.getElementById(id);
     const send = frame.contentWindow && frame.contentWindow.typeText;
-    if (!send || !typeText.value) return;
-    send(typeText.value);
-    typeText.value = '';
+    if (!send || !box.value) return;
+    send(box.value);
+    if (box.type === 'password' || id === 'type-pass') box.value = '';
+    box.blur();
 }
-document.getElementById('type-btn').addEventListener('click', sendTyped);
-typeText.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
-});
+document.getElementById('typer-form').addEventListener('submit', (e) => e.preventDefault());
+for (const btn of document.querySelectorAll('[data-send]')) {
+    btn.addEventListener('click', () => sendTyped(btn.dataset.send));
+}
+for (const id of ['type-user', 'type-pass']) {
+    document.getElementById(id).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); sendTyped(id); }
+    });
+}
 document.getElementById('type-show').addEventListener('change', (e) => {
-    typeText.type = e.target.checked ? 'text' : 'password';
+    document.getElementById('type-pass').type = e.target.checked ? 'text' : 'password';
 });
 
 async function start() {
