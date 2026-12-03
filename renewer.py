@@ -286,7 +286,8 @@ def renew(*, paper: Paper, library_url: str, library_user: str,
                                else (None, None))
             if early is not None:
                 return early
-            result = _drive(tab, paper, library_url, library_user,
+            drive = _drive_piano if paper.flow == "piano" else _drive
+            result = drive(tab, paper, library_url, library_user,
                             library_pass, timeout, started,
                             (paper_email, paper_password) if can_sign_in
                             else None)
@@ -398,6 +399,89 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
                    f"No clear result after {int(timeout)}s. Pages: "
                    f"{' → '.join(trail[-4:]) or 'none'}. "
                    f"Buttons on the last page: {buttons[:8]}",
+                   final_url=(snap or {}).get("url"), started=started)
+
+
+def _drive_piano(tab, paper: Paper, library_url: str, user: str, pin: str,
+                 timeout: float, started: datetime,
+                 paper_login: Optional[tuple[str, str]] = None
+                 ) -> RenewalResult:
+    """A renewal for a paper whose pass is handed out in a window from
+    Piano (see piano.py): library steps as usual, then work that window
+    until the paper's own access list shows a running pass."""
+    import piano
+
+    tab.go(library_url.split("#")[0])
+    trail: list[str] = []
+    snap: Optional[dict] = None
+    state: dict = {}
+    library_tries = library_clicks = 0
+    acted = False
+    deadline = time.time() + max(timeout, 150)
+    while time.time() < deadline:
+        time.sleep(2.5)
+        try:
+            snap = tab.js(SNAPSHOT_JS)
+        except Exception:
+            continue  # page is changing
+        if not snap:
+            continue
+        line = describe(snap)
+        if not trail or trail[-1] != line:
+            trail.append(line)
+            logger.info("renewal page: %s", line)
+        url = snap.get("url") or ""
+        host = (urlparse(url).hostname or "").lower()
+
+        if not re.search(paper.host, host):
+            kind, why = classify(paper, snap)
+            if kind == "library_login":
+                if library_tries:
+                    return _result(State.LIBRARY_AUTH_FAILED,
+                                   f"Library sign-in didn't work (still on "
+                                   f"{why}). Check the card number and PIN.",
+                                   final_url=url, started=started)
+                library_tries += 1
+                logger.info("signing in to the library at %s", why)
+                tab.js(FILL_JS % json.dumps([user, pin]))
+            elif kind == "library_button" and library_clicks < 3:
+                library_clicks += 1
+                logger.info("library page: clicking %r", why)
+                tab.js(LIBRARY_CLICK_JS % json.dumps(LIBRARY_BUTTONS))
+            continue
+
+        info = piano.access(tab)
+        if not info.get("ready"):
+            continue
+        has, end = piano.running_pass(info)
+        if has:
+            until = f" (until {end:%b %d %H:%M} UTC)" if end else ""
+            if acted:
+                return _result(State.RENEWED,
+                               f"{paper.short} pass redeemed{until}",
+                               expiration=end, final_url=url, started=started)
+            return _result(State.ACTIVE,
+                           f"{paper.short} pass is still active{until}",
+                           expiration=end, final_url=url, started=started)
+        did = piano.step(tab, library_url, state)
+        if did == "login" or (did is None and info.get("user") is False
+                              and not acted and len(state.get("seen", [])) > 0
+                              and time.time() > deadline - 60):
+            return _result(State.SESSION_EXPIRED,
+                           f"{paper.short} wants this person to log in "
+                           "again. Use Log in on the Accounts page.",
+                           final_url=url, started=started)
+        if did:
+            # Before sign-in "Get Started" only opens the login form.
+            acted = acted or bool(info.get("user"))
+            trail.append(did)
+            logger.info("paper window: %s", did)
+
+    seen = state.get("seen") or []
+    return _result(State.UNEXPECTED,
+                   f"No {paper.short} pass after {int(max(timeout, 150))}s. "
+                   f"Steps: {' → '.join(trail[-6:]) or 'none'}. "
+                   f"Last window: {(seen[-1] if seen else 'none')[:300]}",
                    final_url=(snap or {}).get("url"), started=started)
 
 
@@ -590,10 +674,27 @@ def _precheck_wsj(tab, *, started: datetime):
     return None, end_date
 
 
+def _precheck_banner(tab, *, started: datetime):
+    """Before redeeming: if the Banner's own access list shows a pass
+    running into the future, report it (with its end time) and stop."""
+    import piano
+    tab.go(PAPER_HOME["banner"])
+    has, end = piano.running_pass(piano.wait_ready(tab))
+    if not has:
+        return None, None
+    until = f" (until {end:%b %d %H:%M} UTC)" if end else ""
+    return _result(State.ACTIVE,
+                   f"Banner pass is still active{until}; nothing to redeem",
+                   expiration=end, started=started), None
+
+
+PAPER_HOME = {"banner": "https://www.thebanner.com/"}
+
 # Checks run before opening the library link, by paper id. Each returns
 # (a result to stop with, or None; the pass's last day if only that is
 # known).
-PRECHECKS = {"nyt": _precheck_nyt, "wsj": _precheck_wsj}
+PRECHECKS = {"nyt": _precheck_nyt, "wsj": _precheck_wsj,
+             "banner": _precheck_banner}
 
 
 # ---------- helpers ----------

@@ -139,6 +139,36 @@ class Tab:
                   {"type": "keyDown", "text": "\r", **key})
         self.call("Input.dispatchKeyEvent", {"type": "keyUp", **key})
 
+    def js_async(self, expression: str, timeout: float = 30):
+        """Like js(), for an expression that gives a promise."""
+        r = self.call("Runtime.evaluate", {
+            "expression": expression, "awaitPromise": True,
+            "returnByValue": True}, timeout=timeout)
+        return (r.get("result") or {}).get("value")
+
+    def frames(self, pattern: str) -> list["Tab"]:
+        """Frames from other sites shown inside the page (a paper's
+        sign-up window, say) whose address matches pattern, each as a
+        Tab. The caller closes them."""
+        import re
+        port = getattr(self, "port", None)
+        if not port:
+            return []
+        out = []
+        try:
+            targets = httpx.get(f"http://127.0.0.1:{port}/json",
+                                timeout=3.0).json()
+        except Exception:  # noqa: BLE001
+            return []
+        for t in targets:
+            if t.get("type") == "iframe" and t.get("webSocketDebuggerUrl") \
+                    and re.search(pattern, t.get("url") or ""):
+                try:
+                    out.append(Tab(t["webSocketDebuggerUrl"]))
+                except Exception:  # noqa: BLE001 — frame went away
+                    pass
+        return out
+
     def cookies(self) -> list[dict]:
         return self.call("Network.getAllCookies").get("cookies") or []
 
@@ -263,6 +293,7 @@ def open_browser(account_id: int, headless: bool | None = None):
         if not ws:
             raise CdpError("Chrome didn't start")
         tab = Tab(ws)
+        tab.port = port   # for frames(): windows from other sites
         tab.call("Page.enable")
         yield tab
     finally:

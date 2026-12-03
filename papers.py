@@ -82,6 +82,9 @@ class Paper:
     redeem_buttons: str = r"^(redeem|claim|activate)\b"
     # Extra check after the browser closes; see renewer.VERIFIERS.
     verify: str | None = None
+    # How the pass is handed out: "pages" (the paper's own pages, read
+    # with the signals above) or "piano" (a window from Piano; piano.py).
+    flow: str = "pages"
     # Sign-in pages (see the defaults above).
     code_needed: Signals = CODE_NEEDED
     blocked: Signals = BLOCKED
@@ -133,12 +136,10 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         ),
         redeem_buttons=r"^(redeem|claim|activate|submit|continue)\b",
     ),
-    # The Baltimore Banner (thebanner.com). NOT FINISHED: the library
-    # link lands on thebanner.com/?license=<library>, where a window
-    # from tinypass.com (Piano, a separate frame) asks the person to
-    # sign in and type the library's promo code (PRATT) for a 3-day
-    # pass. The renewal doesn't work that window yet, so renewals end
-    # "no clear result"; logging in from the dashboard works.
+    # The Baltimore Banner (thebanner.com). Its pass is handed out in a
+    # window from Piano, not on pages of its own: see piano.py. The
+    # library's promo code (Pratt: PRATT) is read from that window, or
+    # from the library link if it ends "#code=...".
     Paper(
         id="banner", name="The Baltimore Banner", short="Banner",
         host=r"(^|\.)(thebanner\.com|thebaltimorebanner\.com)$",
@@ -147,7 +148,7 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         renewed=Signals(),
         still_active=Signals(),
         login_needed=Signals(),
-        redeem_buttons=r"^(redeem|apply|complete)\b",
+        flow="piano",
     ),
 )}
 
