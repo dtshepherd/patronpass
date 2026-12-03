@@ -29,6 +29,8 @@ KNOWN_LIBRARIES: dict[str, KnownLibrary] = {lib.id: lib for lib in (
         id="pratt", name="Enoch Pratt Free Library (Baltimore)",
         homepage="https://www.prattlibrary.org",
         links={
+            "nyt": "https://www.prattlibrary.org/research/databases"
+                   "/new-york-times",   # 24-hour passes
             "wsj": "https://www.prattlibrary.org/research/databases"
                    "/wall-street-journal",
             # Baltimore Banner (not a paper here yet):
