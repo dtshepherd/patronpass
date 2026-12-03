@@ -133,6 +133,22 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         ),
         redeem_buttons=r"^(redeem|claim|activate|submit|continue)\b",
     ),
+    # The Baltimore Banner (thebanner.com). NOT FINISHED: the library
+    # link lands on thebanner.com/?license=<library>, where a window
+    # from tinypass.com (Piano, a separate frame) asks the person to
+    # sign in and type the library's promo code (PRATT) for a 3-day
+    # pass. The renewal doesn't work that window yet, so renewals end
+    # "no clear result"; logging in from the dashboard works.
+    Paper(
+        id="banner", name="The Baltimore Banner", short="Banner",
+        host=r"(^|\.)(thebanner\.com|thebaltimorebanner\.com)$",
+        login_url="https://www.thebanner.com/my-account/",
+        home_url="https://www.thebanner.com/",
+        renewed=Signals(),
+        still_active=Signals(),
+        login_needed=Signals(),
+        redeem_buttons=r"^(redeem|apply|complete)\b",
+    ),
 )}
 
 
