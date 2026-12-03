@@ -22,6 +22,19 @@ class KnownLibrary:
 
 
 KNOWN_LIBRARIES: dict[str, KnownLibrary] = {lib.id: lib for lib in (
+    # Pratt has no direct links: each paper's page in its database list
+    # has a "View Database" button, then asks for the card number (no
+    # PIN). The Banner then asks for the library's promo code, PRATT.
+    KnownLibrary(
+        id="pratt", name="Enoch Pratt Free Library (Baltimore)",
+        homepage="https://www.prattlibrary.org",
+        links={
+            "wsj": "https://www.prattlibrary.org/research/databases"
+                   "/wall-street-journal",
+            # Baltimore Banner (not a paper here yet):
+            # https://www.prattlibrary.org/research/databases/baltimore-banner
+        },
+    ),
     KnownLibrary(
         id="sfpl", name="San Francisco Public Library",
         homepage="https://sfpl.org",

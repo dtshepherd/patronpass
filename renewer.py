@@ -99,6 +99,11 @@ SNAPSHOT_JS = r"""(() => {
     unfilled,
     password: [...document.querySelectorAll('input[type=password]')]
       .some(vis),
+    // A library form that asks for the card number only, no PIN
+    // (Enoch Pratt): one text box, and wording about the card.
+    card_form: [...document.forms].some((f) =>
+      /library card|card number|barcode/i.test(f.innerText || '') &&
+      [...f.querySelectorAll('input')].filter(textBox).length === 1),
     filled: !!window.__npp_filled,
     clicked: !!window.__npp_clicked,
   };
@@ -109,9 +114,33 @@ SNAPSHOT_JS = r"""(() => {
 FILL_JS = r"""(([user, pass]) => {
   const vis = (e) => { const r = e.getBoundingClientRect();
     return r.width > 0 && r.height > 0; };
+  const set0 = (el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+      .set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
   const pw = [...document.querySelectorAll('input[type=password]')]
     .find(vis);
-  if (!pw) return false;
+  if (!pw) {
+    // Card number only, no PIN (Enoch Pratt).
+    const box = (i) => vis(i) && !i.readOnly && !i.disabled &&
+      /^(text|search|tel|number|)$/.test(i.type);
+    for (const f of document.forms) {
+      const boxes = [...f.querySelectorAll('input')].filter(box);
+      if (boxes.length !== 1 ||
+          !/library card|card number|barcode/i.test(f.innerText || ''))
+        continue;
+      set0(boxes[0], user);
+      window.__npp_filled = true;
+      const go = f.querySelector(
+        'button[type=submit], input[type=submit], button:not([type])');
+      if (go) go.click();
+      else f.requestSubmit ? f.requestSubmit() : f.submit();
+      return true;
+    }
+    return false;
+  }
   const scope = pw.form || document;
   const card = [...scope.querySelectorAll('input')].find((i) => vis(i) &&
     i !== pw && /^(text|email|tel|number)$/.test(i.type));
@@ -150,11 +179,37 @@ CLICK_JS = r"""((pattern) => {
 })(%s)"""
 
 
+# Buttons on a library's own page that lead on to the paper (Enoch
+# Pratt: "View Database" on the paper's page in its database list).
+LIBRARY_BUTTONS = r"^(view database|view resource|access (the )?database)$"
+
+# Clicks such a button. Its form may open a new tab (target=...); the
+# renewal watches this tab, so stay in it.
+LIBRARY_CLICK_JS = r"""((pattern) => {
+  const rx = new RegExp(pattern, 'i');
+  const vis = (e) => { const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0; };
+  for (const b of document.querySelectorAll(
+      'button, input[type=submit], input[type=button], a[role=button]')) {
+    const label = (b.innerText || b.value || '').trim();
+    if (vis(b) && rx.test(label)) {
+      const f = b.form || b.closest('form');
+      if (f) f.removeAttribute('target');
+      window.__npp_clicked = true;
+      b.click();
+      return label;
+    }
+  }
+  return null;
+})(%s)"""
+
+
 def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
     """What this page means for the renewal, and why.
 
     Returns one of: ("renewed"|"active"|"login", signal),
-    ("library_login", host), ("button", label), ("wait", None)."""
+    ("library_login", host), ("library_button", label),
+    ("button", label), ("wait", None)."""
     url = snap.get("url") or ""
     text = (snap.get("text") or "").lower()
     host = (urlparse(url).hostname or "").lower()
@@ -173,6 +228,15 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
         if not snap.get("filled"):
             return "library_login", host
         return "wait", None  # form sent; waiting for the next page
+    if not on_paper:
+        if snap.get("card_form"):
+            if not snap.get("filled"):
+                return "library_login", host
+            return "wait", None
+        if snap.get("ready", True) and not snap.get("clicked"):
+            for label in snap.get("buttons") or []:
+                if re.search(LIBRARY_BUTTONS, label.strip().lower()):
+                    return "library_button", label
     if on_paper and not snap.get("clicked"):
         unfilled = snap.get("unfilled") or []
         for i, label in enumerate(snap.get("buttons") or []):
@@ -260,6 +324,7 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
     trail: list[str] = []
     snap: Optional[dict] = None
     clicks = 0
+    library_clicks = 0
     library_tries = 0
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -312,6 +377,13 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
             library_tries += 1
             logger.info("signing in to the library at %s", why)
             tab.js(FILL_JS % json.dumps([user, pin]))
+            continue
+        if kind == "library_button":
+            if library_clicks >= 3:
+                break
+            library_clicks += 1
+            logger.info("library page: clicking %r", why)
+            tab.js(LIBRARY_CLICK_JS % json.dumps(LIBRARY_BUTTONS))
             continue
         if kind == "button":
             if clicks >= 4:

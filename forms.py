@@ -19,7 +19,8 @@ class AccountForm(FlaskForm):
     newspaper_type = SelectField('Newspaper', choices=paper_choices())
     library_type = SelectField('Library Type', choices=[])
     library_username = StringField('Library Username/Card Number', validators=[DataRequired()])
-    library_password = PasswordField('Library Password/PIN', validators=[DataRequired()])
+    # Optional: some libraries (Enoch Pratt) ask for the card number only.
+    library_password = PasswordField('Library Password/PIN (if the library asks for one)', validators=[])
     paper_email = StringField('Newspaper Email or Username')
     paper_password = PasswordField('Newspaper Password', validators=[])
     # Blank means "use the library's default".

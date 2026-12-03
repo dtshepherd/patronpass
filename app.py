@@ -278,7 +278,7 @@ def add_account():
             name=form.name.data,
             library_type=form.library_type.data,
             library_username=form.library_username.data,
-            library_password=form.library_password.data,
+            library_password=form.library_password.data or '',
             newspaper_type=form.newspaper_type.data,
             paper_email=(form.paper_email.data or '').strip() or None,
             paper_password=form.paper_password.data or None,

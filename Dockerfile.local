@@ -1,0 +1,4 @@
+# Local build for the NUC: the published image plus this folder's
+# patched source. No RUN steps (rootless Podman here can't run them).
+FROM ghcr.io/joyjit/patronpass:2.0.1
+COPY . /app/
