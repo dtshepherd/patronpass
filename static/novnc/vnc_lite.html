@@ -48,6 +48,37 @@
             cursor: pointer;
         }
 
+        /* PatronPass: the phone keyboard (see the script below). */
+        #keyboardButton {
+            position: fixed;
+            top: 0px;
+            right: 0px;
+            border: 1px outset;
+            padding: 5px 14px 4px 14px;
+            cursor: pointer;
+            display: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        #keyboardButton.on {
+            background-color: #2f3e55;
+            border-style: inset;
+        }
+        .touch #keyboardButton { display: block; }
+        .touch #sendCtrlAltDelButton { display: none; }
+        #keyboardInput {
+            position: fixed;
+            top: 28px;
+            left: 0;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            border: 0;
+            opacity: 0;
+            resize: none;
+            font-size: 16px;  /* smaller makes iOS zoom the page */
+        }
+
         #screen {
             flex: 1; /* fill remaining space */
             overflow: hidden;
@@ -180,8 +211,67 @@
                 rfb.sendKey(ch === '\n' ? 0xff0d  // Return
                             : keysyms.lookup(ch.codePointAt(0)));
             }
-            rfb.focus();
+            if (!kbdOn) rfb.focus();
         };
+        // PatronPass: the phone's own keyboard. A phone only shows its
+        // keyboard for a text box on this page, and it can't know when a
+        // box in the remote browser is tapped. So: a Keyboard button puts
+        // the cursor in an unseen text box here, the keyboard comes up,
+        // and what's typed goes over key by key. It stays up while you
+        // tap around the remote page; press the button again to put it
+        // away. The box is kept full of padding so Backspace always has
+        // something to delete (that's how it is noticed).
+        const kbd = document.getElementById('keyboardInput');
+        const kbdButton = document.getElementById('keyboardButton');
+        const PAD = '_'.repeat(40);
+        const XK_BackSpace = 0xff08, XK_Return = 0xff0d;
+        let kbdOn = false;
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+            document.documentElement.classList.add('touch');
+        }
+        const resetKbd = () => {
+            kbd.value = PAD;
+            kbd.setSelectionRange(PAD.length, PAD.length);
+        };
+        const setKeyboard = (on) => {
+            kbdOn = on;
+            kbdButton.classList.toggle('on', on);
+            // Otherwise a tap on the picture takes the cursor (and with
+            // it the keyboard) away from the text box.
+            rfb.focusOnClick = !on;
+            if (on) {
+                resetKbd();
+                kbd.focus({ preventScroll: true });
+            } else {
+                kbd.blur();
+            }
+        };
+        kbdButton.addEventListener('click', (e) => {
+            e.preventDefault();
+            setKeyboard(!kbdOn);
+        });
+        kbd.addEventListener('input', (e) => {
+            if (e.isComposing) return;  // wait for the finished word
+            const text = kbd.value;
+            let same = 0;
+            while (same < PAD.length && text[same] === PAD[same]) same++;
+            for (let i = same; i < PAD.length; i++) {
+                rfb.sendKey(XK_BackSpace, 'Backspace');
+            }
+            for (const ch of text.slice(same)) {
+                rfb.sendKey(ch === '\n' ? XK_Return
+                            : keysyms.lookup(ch.codePointAt(0)));
+            }
+            resetKbd();
+        });
+        kbd.addEventListener('compositionend', () => {
+            kbd.dispatchEvent(new Event('input'));
+        });
+        // Tapping the remote page mustn't put the keyboard away.
+        document.getElementById('screen').addEventListener('touchend', () => {
+            if (kbdOn) kbd.focus({ preventScroll: true });
+        }, true);
+
         // Ctrl+V (or Cmd+V, Shift+Insert) inside the viewer: let the
         // browser do its own paste instead of sending the keys over...
         const isPasteKey = (e) =>
@@ -206,7 +296,11 @@
     <div id="top_bar">
         <div id="status">Loading</div>
         <div id="sendCtrlAltDelButton">Send CtrlAltDel</div>
+        <div id="keyboardButton" role="button">Keyboard</div>
     </div>
+    <textarea id="keyboardInput" autocapitalize="off" autocomplete="off"
+              autocorrect="off" spellcheck="false" tabindex="-1"
+              aria-label="Type into the remote browser"></textarea>
     <div id="screen">
         <!-- This is where the remote screen will appear -->
     </div>
