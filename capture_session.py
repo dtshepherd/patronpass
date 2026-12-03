@@ -220,6 +220,9 @@ class CaptureSession:
         self.ws: Optional[subprocess.Popen] = None
         self.state = 'pending'
         self.created_at = time.time()
+        # When the page showing this session last said it was there; see
+        # CaptureSessionManager._reap.
+        self.last_seen = time.time()
         self.lock = None
 
     def start(self):
@@ -354,6 +357,8 @@ class CaptureSessionManager:
                 inst.sessions = {}
                 cls._instance = inst
                 inst._install_shutdown_hooks()
+                threading.Thread(target=inst._reap, daemon=True,
+                                 name='capture-reaper').start()
                 # Boot sweep — runs once per worker. Cheap if there's nothing
                 # to kill; critical when --reload recycled us mid-capture.
                 sweep_orphans()
@@ -415,6 +420,35 @@ class CaptureSessionManager:
         session.start()
         self.sessions[session.token] = session
         return session
+
+    # A session nobody is looking at any more (the page was closed
+    # without Save or Cancel) is closed after this long, so it doesn't
+    # hold the account's browser, and its renewals, forever. Long enough
+    # for a trip to a password manager or an email app.
+    ABANDONED_AFTER = 15 * 60
+
+    def touch(self, token: str) -> bool:
+        """The page showing this session is still there."""
+        session = self.sessions.get(token)
+        if session is None:
+            return False
+        session.last_seen = time.time()
+        return True
+
+    def _reap(self) -> None:
+        while True:
+            time.sleep(30)
+            try:
+                now = time.time()
+                for token, s in list(self.sessions.items()):
+                    if now - s.last_seen > self.ABANDONED_AFTER:
+                        logger.info("capture_session: closing the login "
+                                    "browser for account %s (page gone for "
+                                    "%d min)", s.account_id,
+                                    (now - s.last_seen) // 60)
+                        self.finish(token)
+            except Exception as e:  # noqa: BLE001 — keep the reaper alive
+                logger.warning("capture_session: reaper error: %s", e)
 
     def active_for(self, account_id: int) -> Optional[CaptureSession]:
         """The running session for this account, if there is one (so a

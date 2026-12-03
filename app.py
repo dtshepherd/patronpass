@@ -487,6 +487,14 @@ def capture_active(id):
                    width=session.size[0], height=session.size[1])
 
 
+@app.route('/accounts/<int:id>/capture/<token>/ping', methods=['POST'])
+def capture_ping(id, token):
+    """The page showing a login session says it's still open (sessions
+    nobody is looking at are closed after a while)."""
+    from capture_session import CaptureSessionManager
+    return jsonify(active=CaptureSessionManager().touch(token))
+
+
 @app.route('/accounts/<int:id>/capture/<token>/finish', methods=['POST'])
 def capture_finish(id, token):
     from capture_session import CaptureSessionManager

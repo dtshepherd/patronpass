@@ -12,7 +12,7 @@
             <ol class="list-decimal pl-4 space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Click <strong>Start session</strong>. A live Chrome appears.</li>
                 <li>Log in to {{ account.paper.short }} with your usual credentials. Ctrl+V pastes into it. On a phone, tap a field, then the keyboard symbol (top right of the browser) to type or paste. You can leave for another app and come back: the session keeps running.</li>
-                <li>Land on your account home, then click <strong>Save &amp; close</strong>.</li>
+                <li>Land on your account home, then click <strong>Save &amp; close</strong>. A session left open with its page closed ends by itself after 15 minutes.</li>
             </ol>
             <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">A daily visit keeps the login fresh. If the paper ever logs you out, the renewal fails with that reason; log in here again.</p>
         </div>
@@ -104,9 +104,35 @@ async function start() {
     attach(await r.json());
 }
 
+// While this page is open it tells the app so: a session whose page
+// has been gone for 15 minutes is closed by the app.
+let pinger = null;
+function ping() {
+    if (!token || document.visibilityState === 'hidden') return;
+    fetch(`/accounts/${accountId}/capture/${token}/ping`, { method: 'POST' })
+        .then((r) => r.json()).then((d) => {
+            if (!d.active) {   // closed meanwhile (left alone too long)
+                clearInterval(pinger);
+                token = null;
+                frame.src = 'about:blank';
+                viewer.style.display = 'none';
+                typer.style.display = 'none';
+                finishBtn.style.display = 'none';
+                cancelBtn.style.display = 'none';
+                startBtn.style.display = '';
+                startBtn.disabled = false;
+                setStatus('The session was closed after being left for a while. Start a new one.');
+            }
+        }).catch(() => {});
+}
+document.addEventListener('visibilitychange', ping);
+
 // Show a running session (one just started, or one found on page load).
 function attach(data) {
     token = data.token;
+    clearInterval(pinger);
+    pinger = setInterval(ping, 20000);
+    ping();
     const wsHost = location.hostname;
     // Behind a proxy (one web address), the viewer connects through this
     // page's own address at ws_path; otherwise straight to ws_port.
@@ -136,12 +162,24 @@ async function stop(save) {
     if (!token) return;
     finishBtn.disabled = true;
     cancelBtn.disabled = true;
-    setStatus(save ? 'Saving session…' : 'Cancelling…');
-    await fetch(`/accounts/${accountId}/capture/${token}/finish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ save: !!save }),
-    });
+    clearInterval(pinger);
+    // Closing the remote browser takes a few seconds (it saves its
+    // logins first). Show at once that the press was taken: the picture
+    // goes away and the message says what's happening.
+    frame.src = 'about:blank';
+    viewer.style.display = 'none';
+    typer.style.display = 'none';
+    setStatus(save ? 'Saving the login and closing the browser…'
+                   : 'Closing the browser…');
+    statusText.scrollIntoView({ block: 'center' });
+    try {
+        await fetch(`/accounts/${accountId}/capture/${token}/finish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ save: !!save }),
+            keepalive: true,   // finishes even if the phone leaves the page
+        });
+    } catch (e) { /* the app closes abandoned sessions itself */ }
     window.location = '/accounts';
 }
 
