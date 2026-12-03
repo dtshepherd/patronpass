@@ -141,8 +141,12 @@ function attach(data) {
     const wsHost = location.hostname;
     // Behind a proxy (one web address), the viewer connects through this
     // page's own address at ws_path; otherwise straight to ws_port.
-    const where = data.ws_path
-      ? `path=${encodeURIComponent(data.ws_path)}`
+    // (An https page can't open a plain connection to a port, so there
+    // it always goes through the proxy, at /websockify unless told.)
+    const wsPath = data.ws_path ||
+      (location.protocol === 'https:' ? 'websockify' : '');
+    const where = wsPath
+      ? `path=${encodeURIComponent(wsPath)}`
       : `port=${data.ws_port}&path=`;
     frame.src = `/static/novnc/vnc_lite.html?host=${wsHost}&${where}&autoconnect=1&scale=true`;
     viewer.style.display = '';
