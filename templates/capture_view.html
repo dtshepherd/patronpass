@@ -11,7 +11,7 @@
             <p class="font-medium mb-1">{{ account.display_name }}</p>
             <ol class="list-decimal pl-4 space-y-0.5 text-gray-700 dark:text-gray-300">
                 <li>Click <strong>Start session</strong>. A live Chrome appears.</li>
-                <li>Log in to {{ account.paper.short }} with your usual credentials. Ctrl+V pastes into it. On a phone, tap a field, then the keyboard symbol (top right of the browser) to type or paste. You can leave for another app and come back: the session keeps running.</li>
+                <li>Log in to {{ account.paper.short }} with your usual credentials. Ctrl+V pastes into it. On a phone, tap a field, then the keyboard symbol (top right of the browser) to type. You can leave for another app and come back: the session keeps running.</li>
                 <li>Land on your account home, then click <strong>Save &amp; close</strong>. A session left open with its page closed ends by itself after 15 minutes.</li>
             </ol>
             <p class="mt-2 text-xs text-gray-600 dark:text-gray-400">A daily visit keeps the login fresh. If the paper ever logs you out, the renewal fails with that reason; log in here again.</p>
@@ -28,27 +28,19 @@
     </div>
 </div>
 
-<div id="typer" class="card p-4 mb-4" style="display:none;">
-    {# A real sign-in form, so the phone's or the computer's password
-       manager offers to fill it (it can't see into the remote browser).
-       Each Send types that box into the field tapped in the browser. #}
-    <form id="typer-form" method="post" action="#" autocomplete="on">
-        <p class="label">Fill from your password manager, or type here</p>
-        <div class="space-y-2">
-            <div class="flex items-center gap-2">
-                <input id="type-user" name="username" type="text" class="input flex-1 min-w-0" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email" placeholder="Email, username or code">
-                <button type="button" data-send="type-user" class="btn btn-primary shrink-0">Send</button>
-            </div>
-            <div class="flex items-center gap-2">
-                <input id="type-pass" name="password" type="password" class="input flex-1 min-w-0" autocomplete="current-password" placeholder="Password">
-                <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                    <input id="type-show" type="checkbox" class="h-4 w-4 rounded"> Show
-                </label>
-                <button type="button" data-send="type-pass" class="btn btn-primary shrink-0">Send</button>
-            </div>
-        </div>
-    </form>
-    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Tap a box above and pick the login from your password manager (on an iPhone: the key or "Passwords" above the keyboard). Then tap the email field in the browser below and press the first Send; tap the password field and press the second. Each is typed in key by key. Nothing here is saved.</p>
+<div id="typer" class="card p-3 mb-3" style="display:none;">
+    {# One box for pasting: the remote browser can't see this device's
+       clipboard. A plain text box (masked with dots), not a password
+       field: on a page served over plain http a phone's password field
+       brings up no keyboard and no password manager. #}
+    <div class="flex items-center gap-2">
+        <input id="type-text" type="text" class="input flex-1 min-w-0" style="-webkit-text-security: disc;" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste here, then Send" aria-label="Text to type into the browser">
+        <label class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            <input id="type-show" type="checkbox" class="h-4 w-4 rounded"> Show
+        </label>
+        <button id="type-btn" type="button" class="btn btn-primary shrink-0">Send</button>
+    </div>
+    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">For pasting a password or code: tap the field in the browser below, paste here, press Send. To type, use the keyboard symbol at the browser's top right.</p>
 </div>
 
 {# Sized to the remote screen's own shape (set in start()), so the
@@ -74,27 +66,21 @@ const frame = document.getElementById('vnc-frame');
 function setStatus(msg) { statusText.textContent = msg; }
 
 const typer = document.getElementById('typer');
-// Type one of the boxes above into the field that has the cursor in the
-// remote browser. The password box is emptied afterwards.
-function sendTyped(id) {
-    const box = document.getElementById(id);
+const typeText = document.getElementById('type-text');
+// Type the box into the field that has the cursor in the remote browser.
+function sendTyped() {
     const send = frame.contentWindow && frame.contentWindow.typeText;
-    if (!send || !box.value) return;
-    send(box.value);
-    if (box.type === 'password' || id === 'type-pass') box.value = '';
-    box.blur();
+    if (!send || !typeText.value) return;
+    send(typeText.value);
+    typeText.value = '';
+    typeText.blur();
 }
-document.getElementById('typer-form').addEventListener('submit', (e) => e.preventDefault());
-for (const btn of document.querySelectorAll('[data-send]')) {
-    btn.addEventListener('click', () => sendTyped(btn.dataset.send));
-}
-for (const id of ['type-user', 'type-pass']) {
-    document.getElementById(id).addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); sendTyped(id); }
-    });
-}
+document.getElementById('type-btn').addEventListener('click', sendTyped);
+typeText.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
+});
 document.getElementById('type-show').addEventListener('change', (e) => {
-    document.getElementById('type-pass').type = e.target.checked ? 'text' : 'password';
+    typeText.style.webkitTextSecurity = e.target.checked ? 'none' : 'disc';
 });
 
 async function start() {
