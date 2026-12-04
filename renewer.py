@@ -39,6 +39,13 @@ DEFAULT_UA = (
 )
 
 
+def _when(end: datetime) -> str:
+    """A pass's end as the dashboard's own clock shows it (the TZ
+    setting), like every other time on its pages. Not UTC: next to
+    local times that reads as hours off."""
+    return f"{end.astimezone():%b %d %H:%M}"
+
+
 class State(str, Enum):
     RENEWED = "renewed"            # a new pass was added
     ACTIVE = "active"              # a pass is still running; nothing to do
@@ -455,7 +462,7 @@ def _drive_piano(tab, paper: Paper, library_url: str, user: str, pin: str,
             continue
         has, end = piano.running_pass(info)
         if has:
-            until = f" (until {end:%b %d %H:%M} UTC)" if end else ""
+            until = f" (until {_when(end)})" if end else ""
             if acted:
                 return _result(State.RENEWED,
                                f"{paper.short} pass redeemed{until}",
@@ -604,7 +611,7 @@ def _verify_nyt(cookies: list[dict], result: RenewalResult, *,
     if status == "active":
         state = result.state if result.success else State.ACTIVE
         msg = result.message if result.success else "NYT pass is active"
-        return _result(state, f"{msg} (until {end:%b %d %H:%M} UTC)",
+        return _result(state, f"{msg} (until {_when(end)})",
                        expiration=end, final_url=result.final_url,
                        started=started)
     if status in ("no_pass", "logged_out") and result.success:
@@ -625,7 +632,7 @@ def _precheck_nyt(tab, *, started: datetime):
     if status != "active":
         return None, None
     return _result(State.ACTIVE,
-                   f"NYT pass is still active (until {end:%b %d %H:%M} UTC);"
+                   f"NYT pass is still active (until {_when(end)});"
                    " nothing to redeem", expiration=end,
                    started=started), None
 
@@ -682,7 +689,7 @@ def _precheck_banner(tab, *, started: datetime):
     has, end = piano.running_pass(piano.wait_ready(tab))
     if not has:
         return None, None
-    until = f" (until {end:%b %d %H:%M} UTC)" if end else ""
+    until = f" (until {_when(end)})" if end else ""
     return _result(State.ACTIVE,
                    f"Banner pass is still active{until}; nothing to redeem",
                    expiration=end, started=started), None
