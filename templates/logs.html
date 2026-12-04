@@ -55,7 +55,7 @@
                         {# Phones: who and when, above the message. #}
                         <p class="md:hidden text-xs text-gray-500 dark:text-gray-400 mb-0.5">
                             <span class="font-medium text-gray-700 dark:text-gray-300">{{ acc.display_name if acc else 'Account #' ~ log.account_id }}</span>
-                            <span class="sm:hidden">· {{ (log.timestamp|localtime).strftime('%b %d %H:%M') }}</span>
+                            <span class="sm:hidden float-right font-normal">{{ (log.timestamp|localtime).strftime('%b %d %H:%M') }}</span>
                         </p>
                         <p class="break-words line-clamp-3 md:line-clamp-1 md:max-w-md">
                             {# Strip leading status emoji; the colored dot conveys status. #}

@@ -108,8 +108,13 @@
                 <div class="w-2 h-2 mt-1.5 shrink-0 rounded-full {% if log.success %}bg-emerald-500{% else %}bg-red-500{% endif %}"></div>
                 <div class="flex-1 min-w-0">
                     {% set account = accounts|selectattr('id', 'equalto', log.account_id)|first %}
-                    <p class="truncate">{{ account.display_name if account else 'Unknown' }}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 break-words line-clamp-2">{{ (log.timestamp|localtime).strftime('%b %d %H:%M') }} · {{ log.message or '—' }}</p>
+                    {# When it ran sits beside the name, apart from the message:
+                       the message can hold a time of its own (a pass's end). #}
+                    <div class="flex items-baseline justify-between gap-2">
+                        <p class="truncate">{{ account.display_name if account else 'Unknown' }}</p>
+                        <p class="shrink-0 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ (log.timestamp|localtime).strftime('%b %d %H:%M') }}</p>
+                    </div>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 break-words line-clamp-2">{{ log.message or '—' }}</p>
                 </div>
             </li>
             {% endfor %}
