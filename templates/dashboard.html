@@ -64,6 +64,10 @@
                     <p class="text-xs text-gray-400 dark:text-gray-500">
                         expires {{ (account_statuses[account.id].expiration|localtime).strftime('%b %d %H:%M') }}
                     </p>
+                    {% elif account.active and account.next_renewal %}
+                    <p class="text-xs text-gray-400 dark:text-gray-500">
+                        next check {{ (account.next_renewal|localtime).strftime('%b %d %H:%M') }}
+                    </p>
                     {% endif %}
                 </div>
 
