@@ -80,6 +80,12 @@ class Paper:
     login_needed: Signals  # the paper wants the person to log in
     # Labels of buttons that move the redemption forward.
     redeem_buttons: str = r"^(redeem|claim|activate)\b"
+    # A checkbox that must be ticked before that button works, by its
+    # label's wording (lowercased): the paper's own terms, which the
+    # person accepted when they made their account and which it asks
+    # for again with each pass. Other boxes (offers by email) are left
+    # as they are.
+    agree: str | None = None
     # Extra check after the browser closes; see renewer.VERIFIERS.
     verify: str | None = None
     # How the pass is handed out: "pages" (the paper's own pages, read
@@ -134,7 +140,11 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         login_needed=Signals(
             urls=(r"//sso\.accounts\.dowjones\.com/", r"//accounts\.wsj\.com/"),
         ),
-        redeem_buttons=r"^(redeem|claim|activate|submit|continue)\b",
+        # Enoch Pratt's passes end on a "Create Account" page for the
+        # person already signed in: tick "I agree to the Dow Jones Terms
+        # of Use...", press REGISTER (seen 2026-12-06).
+        redeem_buttons=r"^(redeem|claim|activate|submit|continue|register)\b",
+        agree=r"^i agree to the dow jones terms of use",
     ),
     # The Baltimore Banner (thebanner.com). Its pass is handed out in a
     # window from Piano, not on pages of its own: see piano.py. The

@@ -211,6 +211,27 @@ LIBRARY_CLICK_JS = r"""((pattern) => {
 })(%s)"""
 
 
+# Ticks the paper's terms checkbox(es): unticked boxes whose label
+# matches the pattern. Clicked, not set, so the page notices; such boxes
+# are often drawn by the page with the real one hidden. Returns how many.
+AGREE_JS = r"""((pattern) => {
+  const rx = new RegExp(pattern, 'i');
+  let n = 0;
+  for (const box of document.querySelectorAll('input[type=checkbox]')) {
+    if (box.checked || box.disabled) continue;
+    const label = (box.labels && box.labels[0]) || box.closest('label') ||
+      box.parentElement;
+    const text = ((label && label.innerText) || '').trim()
+      .replace(/\s+/g, ' ');
+    if (!rx.test(text)) continue;
+    box.click();
+    if (!box.checked && label) label.click();
+    if (box.checked) n++;
+  }
+  return n;
+})(%s)"""
+
+
 def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
     """What this page means for the renewal, and why.
 
@@ -397,6 +418,12 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
             if clicks >= 4:
                 break
             clicks += 1
+            if paper.agree:
+                ticked = tab.js(AGREE_JS % json.dumps(paper.agree))
+                if ticked:
+                    logger.info("ticked the paper's terms box")
+                    trail.append("agreed to the paper's terms")
+                    time.sleep(0.8)
             logger.info("clicking %r", why)
             tab.js(CLICK_JS % json.dumps(paper.redeem_buttons))
             continue
