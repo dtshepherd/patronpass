@@ -320,6 +320,12 @@ def renew(*, paper: Paper, library_url: str, library_user: str,
                             (paper_email, paper_password) if can_sign_in
                             else None)
             cookies = tab.cookies()
+            if result.state == State.RENEWED and paper.unsubscribe:
+                time.sleep(10)   # the sign-up lands a moment after the pass
+                gone = unsubscribe_newsletters(tab, paper)
+                if gone:
+                    result.message += ("; unsubscribed from "
+                                       + ", ".join(gone))
     except browser.Busy:
         return _result(State.BUSY, "Someone is logging in with this "
                        "account's browser; will try again shortly.",
@@ -519,6 +525,72 @@ def _drive_piano(tab, paper: Paper, library_url: str, user: str, pin: str,
                    final_url=(snap or {}).get("url"), started=started)
 
 
+# ---------- newsletters a pass turns back on ----------
+
+# On the paper's newsletter page (WSJ's Preference Center, seen
+# 2026-12-06): each newsletter is a card that starts with its name and
+# has a button, "Signed up" (aria-label "Unsubscribe from...") or
+# "Sign up". Pressing "Signed up" only marks the change; a "Save
+# Changes" button then appears and has to be pressed.
+# Returns the centre of the named newsletter's unsubscribe button
+# (scrolled into view), or null if it isn't signed up or isn't there.
+NEWSLETTER_BUTTON_JS = r"""((name) => {
+  for (const b of document.querySelectorAll(
+      'button[data-testid^="signup-newsletter"]')) {
+    if (!/^unsubscribe/i.test(b.getAttribute('aria-label') || '')) continue;
+    let card = b.parentElement;
+    for (let i = 0; i < 8 && card && (card.innerText || '')
+        .replace(/\s+/g, ' ').trim().length < 60; i++)
+      card = card.parentElement;
+    const text = ((card && card.innerText) || '').replace(/\s+/g, ' ').trim();
+    if (!text.toLowerCase().startsWith(name.toLowerCase())) continue;
+    b.scrollIntoView({block: 'center'});
+    const c = b.getBoundingClientRect();
+    return {x: c.x + c.width / 2, y: c.y + c.height / 2};
+  }
+  return null;
+})(%s)"""
+
+
+def unsubscribe_newsletters(tab, paper: Paper) -> list[str]:
+    """Unsubscribe from the newsletters the paper signs the person up
+    for with each pass (paper.unsubscribe). Returns the names it
+    unsubscribed from; never raises (a renewal doesn't fail over this)."""
+    done: list[str] = []
+    if not (paper.unsubscribe and paper.newsletters_url):
+        return done
+    try:
+        tab.go(paper.newsletters_url)
+        time.sleep(10)
+        for name in paper.unsubscribe:
+            find = NEWSLETTER_BUTTON_JS % json.dumps(name)
+            if not tab.js(find):
+                continue          # not signed up (or the page changed)
+            time.sleep(0.6)       # let the scroll settle
+            hit = tab.js(find)
+            if not hit:
+                continue
+            tab._click_at(hit["x"], hit["y"])
+            time.sleep(1.5)
+            if tab.click_button(r"^save changes$") is None:
+                logger.warning("newsletters: no Save Changes after "
+                               "unsubscribing from %s", name)
+                continue
+            time.sleep(4)
+            done.append(name)
+        if done:
+            # Believe it only if a fresh copy of the page agrees.
+            tab.go(paper.newsletters_url)
+            time.sleep(8)
+            done = [n for n in done
+                    if not tab.js(NEWSLETTER_BUTTON_JS % json.dumps(n))]
+            logger.info("newsletters: unsubscribed from %s",
+                        ", ".join(done) or "nothing (it didn't stick)")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("newsletters: couldn't unsubscribe: %s", e)
+    return done
+
+
 def keepalive(*, paper: Paper, account_id: int,
               paper_email: str | None = None,
               paper_password: str | None = None):
@@ -547,6 +619,10 @@ def keepalive(*, paper: Paper, account_id: int,
                     f"{paper.short} has logged this person out. Add the "
                     "paper's email and password to the account, or use "
                     "Log in on the Accounts page."))
+            if status is not False:
+                # In case a pass turned a newsletter back on later than
+                # the renewal looked.
+                unsubscribe_newsletters(tab, paper)
             if status is True or not can_sign_in:
                 return SignInResult("ok" if status else "unknown",
                                     f"{paper.short} visit done")

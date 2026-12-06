@@ -86,6 +86,12 @@ class Paper:
     # for again with each pass. Other boxes (offers by email) are left
     # as they are.
     agree: str | None = None
+    # Newsletters a new pass signs the person up for again, to be
+    # unsubscribed after each renewal and on the daily visit: their
+    # names as the paper's newsletter page shows them, and that page.
+    # See renewer.unsubscribe_newsletters.
+    unsubscribe: tuple[str, ...] = ()
+    newsletters_url: str | None = None
     # Extra check after the browser closes; see renewer.VERIFIERS.
     verify: str | None = None
     # How the pass is handed out: "pages" (the paper's own pages, read
@@ -145,6 +151,9 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         # of Use...", press REGISTER (seen 2026-12-06).
         redeem_buttons=r"^(redeem|claim|activate|submit|continue|register)\b",
         agree=r"^i agree to the dow jones terms of use",
+        # Each new pass turns this daily email back on.
+        unsubscribe=("The 10-Point",),
+        newsletters_url="https://www.wsj.com/preference-center/newsletters",
     ),
     # The Baltimore Banner (thebanner.com). Its pass is handed out in a
     # window from Piano, not on pages of its own: see piano.py. The
