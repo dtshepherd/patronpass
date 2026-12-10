@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from extensions import db
 from models import LibraryConfig, RenewalLog
 from renewer import State, keepalive, renew
-from scheduler import schedule_account_renewal
+from scheduler import schedule_account_renewal, schedule_followup_visits
 
 
 def utcnow() -> datetime:
@@ -138,6 +138,8 @@ def execute_renewal(account):
                                     last.expiration if last else None)
     db.session.commit()
     schedule_account_renewal(account)
+    if result.state == State.RENEWED and paper.unsubscribe:
+        schedule_followup_visits(account)
     return result
 
 

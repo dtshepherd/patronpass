@@ -169,6 +169,29 @@ def _schedule_keepalive(account) -> None:
     )
 
 
+def schedule_followup_visits(account, minutes=(20, 120, 480)) -> None:
+    """Extra visits to the paper some while after a renewal, on top of
+    the daily one. A new pass can turn a newsletter back on a good while
+    after it is redeemed (WSJ's The 10-Point was still off 10 seconds
+    after, on again later, 2026-12-09); the visit turns it off again.
+    Not kept across a restart: the daily visit covers that."""
+    if _execute_keepalive is None or _scheduler is None:
+        return
+    now = _utcnow_aware()
+    for m in minutes:
+        _scheduler.add_job(
+            func=_run_keepalive,
+            trigger=DateTrigger(run_date=now + timedelta(minutes=m)),
+            id=f'followup_{account.id}_{m}', args=[account.id],
+            replace_existing=True,
+        )
+
+
+def _utcnow_aware():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc)
+
+
 def _run_keepalive(account_id: int) -> None:
     with _app.app_context():
         account = db.session.get(Account, account_id)
