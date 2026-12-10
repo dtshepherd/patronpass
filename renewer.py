@@ -103,6 +103,11 @@ SNAPSHOT_JS = r"""(() => {
     text: (document.body ? document.body.innerText : '')
       .replace(/\s+/g, ' ').slice(0, 20000),
     buttons,
+    // Links, for a library page that leads on by one (see
+    // Paper.library_links).
+    links: [...document.querySelectorAll('a')].filter(vis)
+      .map((a) => (a.innerText || '').trim().replace(/\s+/g, ' '))
+      .filter(Boolean).slice(0, 60),
     unfilled,
     password: [...document.querySelectorAll('input[type=password]')]
       .some(vis),
@@ -190,6 +195,23 @@ CLICK_JS = r"""((pattern) => {
 # Pratt: "View Database" on the paper's page in its database list).
 LIBRARY_BUTTONS = r"^(view database|view resource|access (the )?database)$"
 
+# Follows a link on a library page, by its wording, in this tab.
+LIBRARY_LINK_JS = r"""((pattern) => {
+  const rx = new RegExp(pattern, 'i');
+  const vis = (e) => { const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0; };
+  for (const a of document.querySelectorAll('a')) {
+    const label = (a.innerText || '').trim().replace(/\s+/g, ' ');
+    if (vis(a) && rx.test(label)) {
+      a.removeAttribute('target');
+      window.__npp_clicked = true;
+      a.click();
+      return label;
+    }
+  }
+  return null;
+})(%s)"""
+
 # Clicks such a button. Its form may open a new tab (target=...); the
 # renewal watches this tab, so stay in it.
 LIBRARY_CLICK_JS = r"""((pattern) => {
@@ -237,6 +259,7 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
 
     Returns one of: ("renewed"|"active"|"login", signal),
     ("library_login", host), ("library_button", label),
+    ("library_link", label),
     ("button", label), ("wait", None)."""
     url = snap.get("url") or ""
     text = (snap.get("text") or "").lower()
@@ -265,6 +288,10 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
             for label in snap.get("buttons") or []:
                 if re.search(LIBRARY_BUTTONS, label.strip().lower()):
                     return "library_button", label
+            if paper.library_links:
+                for label in snap.get("links") or []:
+                    if re.search(paper.library_links, label.strip().lower()):
+                        return "library_link", label
     if on_paper and not snap.get("clicked"):
         unfilled = snap.get("unfilled") or []
         for i, label in enumerate(snap.get("buttons") or []):
@@ -419,6 +446,13 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
             library_clicks += 1
             logger.info("library page: clicking %r", why)
             tab.js(LIBRARY_CLICK_JS % json.dumps(LIBRARY_BUTTONS))
+            continue
+        if kind == "library_link":
+            if library_clicks >= 4:
+                break
+            library_clicks += 1
+            logger.info("library page: following %r", why)
+            tab.js(LIBRARY_LINK_JS % json.dumps(paper.library_links))
             continue
         if kind == "button":
             if clicks >= 4:

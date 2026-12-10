@@ -86,6 +86,11 @@ class Paper:
     # for again with each pass. Other boxes (offers by email) are left
     # as they are.
     agree: str | None = None
+    # A link to follow on the library's own pages, by its wording
+    # (lowercased), when the library puts a page of its own between the
+    # card and the paper (Enoch Pratt and the Baltimore Sun: "Online
+    # Edition" or "Digital Edition").
+    library_links: str | None = None
     # Newsletters a new pass signs the person up for again, to be
     # unsubscribed after each renewal and on the daily visit: their
     # names as the paper's newsletter page shows them, and that page.
@@ -154,6 +159,28 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         # Each new pass turns this daily email back on.
         unsubscribe=("The 10-Point",),
         newsletters_url="https://www.wsj.com/preference-center/newsletters",
+    ),
+    # The Baltimore Sun (baltimoresun.com, MediaNews Group). NOT
+    # FINISHED. Seen 2026-12-10 with an Enoch Pratt card, not signed in:
+    # the library's page (access-medianewsgroup-com.<library proxy>/d/epfl)
+    # links to "Online Edition"; access.medianewsgroup.com/login-selection
+    # then offers "Yes, sign-in with an account" (a pass for 3 days, on
+    # all the person's devices) or anonymous access (24 hours, this
+    # browser only: no use here); signing in is at login.npuserlogin.com.
+    # What comes after signing in hasn't been seen, so the "renewed"
+    # signals below are a first guess.
+    Paper(
+        id="sun", name="The Baltimore Sun", short="Sun",
+        host=r"(^|\.)(baltimoresun\.com|medianewsgroup\.com"
+             r"|npuserlogin\.com)$",
+        login_url="https://access.medianewsgroup.com/login"
+                  "?connection=mng&continue=%2Faccess-escalation",
+        home_url="https://www.baltimoresun.com/",
+        renewed=Signals(urls=(r"//www\.baltimoresun\.com/",)),
+        still_active=Signals(),
+        login_needed=Signals(urls=(r"//login\.npuserlogin\.com/",)),
+        redeem_buttons=r"^yes, sign-in with an account$",
+        library_links=r"^online edition$",
     ),
     # The Baltimore Banner (thebanner.com). Its pass is handed out in a
     # window from Piano, not on pages of its own: see piano.py. The

@@ -33,6 +33,8 @@ KNOWN_LIBRARIES: dict[str, KnownLibrary] = {lib.id: lib for lib in (
                    "/new-york-times",   # 24-hour passes
             "wsj": "https://www.prattlibrary.org/research/databases"
                    "/wall-street-journal",
+            "sun": "https://www.prattlibrary.org/research/databases"
+                   "/baltimore-sun",   # 3 days when signed in
             "banner": "https://www.prattlibrary.org/research/databases"
                       "/baltimore-banner",   # promo code PRATT
         },
