@@ -91,6 +91,12 @@ class Paper:
     # card and the paper (Enoch Pratt and the Baltimore Sun: "Online
     # Edition" or "Digital Edition").
     library_links: str | None = None
+    # The paper asks for the login as a step of every pass, whatever
+    # session the browser has (the Baltimore Sun's library link forces
+    # it). After signing in, the renewal carries on from where the
+    # sign-in lands; opening the library link again would only ask for
+    # the login again. Such a paper needs the saved email and password.
+    login_in_flow: bool = False
     # Newsletters a new pass signs the person up for again, to be
     # unsubscribed after each renewal and on the daily visit: their
     # names as the paper's newsletter page shows them, and that page.
@@ -160,15 +166,18 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         unsubscribe=("The 10-Point",),
         newsletters_url="https://www.wsj.com/preference-center/newsletters",
     ),
-    # The Baltimore Sun (baltimoresun.com, MediaNews Group). NOT
-    # FINISHED. Seen 2026-12-10 with an Enoch Pratt card, not signed in:
-    # the library's page (access-medianewsgroup-com.<library proxy>/d/epfl)
-    # links to "Online Edition"; access.medianewsgroup.com/login-selection
-    # then offers "Yes, sign-in with an account" (a pass for 3 days, on
-    # all the person's devices) or anonymous access (24 hours, this
-    # browser only: no use here); signing in is at login.npuserlogin.com.
-    # What comes after signing in hasn't been seen, so the "renewed"
-    # signals below are a first guess.
+    # The Baltimore Sun (baltimoresun.com, MediaNews Group). Seen
+    # 2026-12-10 with an Enoch Pratt card: the library's page
+    # (access-medianewsgroup-com.<library proxy>/d/epfl) links to "Online
+    # Edition"; access.medianewsgroup.com/login-selection then offers
+    # "Yes, sign-in with an account" (a pass for 3 days, on all the
+    # person's devices) or anonymous access (24 hours, this browser
+    # only: no use here). The sign-in (login.npuserlogin.com) is asked
+    # for every time, saved session or not, so the account needs the
+    # paper's email and password. After it the browser lands on
+    # baltimoresun.com with the pass; a refusal stays on
+    # access.medianewsgroup.com (401). The Sun shows no end time, so the
+    # next run goes by the library's pass length (72 hours).
     Paper(
         id="sun", name="The Baltimore Sun", short="Sun",
         host=r"(^|\.)(baltimoresun\.com|medianewsgroup\.com"
@@ -181,6 +190,7 @@ PAPERS: dict[str, Paper] = {p.id: p for p in (
         login_needed=Signals(urls=(r"//login\.npuserlogin\.com/",)),
         redeem_buttons=r"^yes, sign-in with an account$",
         library_links=r"^online edition$",
+        login_in_flow=True,
     ),
     # The Baltimore Banner (thebanner.com). Its pass is handed out in a
     # window from Piano, not on pages of its own: see piano.py. The

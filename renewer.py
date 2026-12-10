@@ -421,9 +421,11 @@ def _drive(tab, paper: Paper, library_url: str, user: str, pin: str,
                 return _result(_SIGN_IN_STATES[r.state], r.message,
                                final_url=url, started=started)
             trail.append(f"signed in to {paper.short}")
+            deadline = max(deadline, time.time() + 60)
+            if paper.login_in_flow:
+                continue  # the pass follows the sign-in by itself
             library_tries = 0  # the library may ask for the card again
             tab.go(library_url)
-            deadline = max(deadline, time.time() + 60)
             continue
         if kind == "login":
             return _result(State.SESSION_EXPIRED,
@@ -657,7 +659,9 @@ def keepalive(*, paper: Paper, account_id: int,
                 # In case a pass turned a newsletter back on later than
                 # the renewal looked.
                 unsubscribe_newsletters(tab, paper)
-            if status is True or not can_sign_in:
+            if status is True or not can_sign_in or paper.login_in_flow:
+                # (A paper that asks for the login with every pass gains
+                # nothing from signing in between passes.)
                 return SignInResult("ok" if status else "unknown",
                                     f"{paper.short} visit done")
             # Logged out, or we can't tell: the login page says which.

@@ -75,6 +75,7 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
     ("email", None), ("skip", button label), ("signed_in", None),
     ("wait", None)."""
     import re
+    from urllib.parse import urlparse
     url = snap.get("url") or ""
     text = (snap.get("text") or "").lower()
 
@@ -101,8 +102,14 @@ def classify(paper: Paper, snap: dict) -> tuple[str, Optional[str]]:
         for label in snap.get("buttons") or []:
             if re.search(paper.skip_buttons, label.strip().lower()):
                 return "skip", label
-    if snap.get("ready") and not paper.login_needed.match(url, text):
-        return "signed_in", None
+    if not paper.login_needed.match(url, text):
+        # Away from the sign-in pages, with no login box showing. A page
+        # that never finishes loading (the Baltimore Sun's front page,
+        # with its ads) counts too once it is the paper's own site; the
+        # caller wants this twice in a row either way.
+        host = (urlparse(url).hostname or "").lower()
+        if snap.get("ready") or re.search(paper.host, host):
+            return "signed_in", None
     return "wait", None
 
 
